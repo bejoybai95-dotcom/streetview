@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>나만의 스트리트뷰</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --side: 380px; --ink: #1d2433; --muted: #667085; --line: #dde1e8; --red: #e8352f; --blue: #1a73e8; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.45 "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: var(--ink); background: #111; }
+  button { font: inherit; cursor: pointer; }
+
+  /* 처음 설정 화면 */
+  #setup { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #f3f5f8; z-index: 10; }
+  #setup .card { width: min(560px, 92vw); background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 28px; box-shadow: 0 8px 30px rgba(0,0,0,.08); }
+  #setup h1 { margin: 0 0 6px; font-size: 22px; }
+  #setup p { color: #475467; margin: 6px 0 14px; }
+  #setup input { width: 100%; padding: 11px 12px; border: 1px solid #c9d0db; border-radius: 8px; font: 14px monospace; }
+  #setup .row { display: flex; gap: 8px; margin-top: 12px; }
+  #setup .primary { background: var(--blue); color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 700; }
+  #setup .err { color: #b42318; background: #fef3f2; border: 1px solid #fecdca; border-radius: 8px; padding: 10px; margin-bottom: 12px; display: none; }
+  #setup small { color: var(--muted); display: block; margin-top: 12px; }
+
+  /* 본 화면 */
+  #app { position: fixed; inset: 0; display: none; }
+  #pano { position: absolute; top: 0; bottom: 0; left: 0; right: var(--side); }
+  #side { position: absolute; top: 0; bottom: 0; right: 0; width: var(--side); display: flex; flex-direction: column; background: #f6f7f9; border-left: 1px solid #000; }
+  #map { flex: 1 1 55%; min-height: 220px; }
+  #searchBar { display: flex; gap: 6px; padding: 8px; background: #fff; border-bottom: 1px solid var(--line); position: relative; }
+  #searchIn { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid #c9d0db; border-radius: 8px; font: inherit; }
+  #searchGo { border: 0; border-radius: 8px; background: var(--blue); color: #fff; padding: 0 12px; }
+  #searchRes { position: absolute; left: 8px; right: 8px; top: 100%; z-index: 30; background: #fff; border: 1px solid #c9d0db; border-radius: 8px;
+               box-shadow: 0 6px 18px rgba(0,0,0,.15); display: none; max-height: 260px; overflow-y: auto; }
+  #searchRes div { padding: 8px 10px; cursor: pointer; border-bottom: 1px solid #eef0f4; font-size: 13px; }
+  #searchRes div:hover { background: #eef4ff; }
+  #splitter { position: absolute; top: 0; bottom: 0; right: calc(var(--side) - 4px); width: 9px; cursor: col-resize; z-index: 15;
+              background: transparent; touch-action: none; }
+  #splitter::after { content: ''; position: absolute; top: 50%; left: 2px; width: 5px; height: 56px; margin-top: -28px; border-radius: 3px; background: rgba(255,255,255,.75); box-shadow: 0 0 4px rgba(0,0,0,.5); }
+  #splitter:hover, #splitter.drag { background: rgba(26,115,232,.35); }
+  body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+  body.resizing #pano, body.resizing #map { pointer-events: none; }
+  #panel { flex: 0 0 auto; max-height: 48%; overflow-y: auto; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
+
+  .drive { display: flex; gap: 6px; align-items: stretch; margin-bottom: 8px; }
+  .drive button { border: 1px solid #c9d0db; background: #fff; border-radius: 8px; padding: 8px 10px; }
+  #bDrive { flex: 1; font-weight: 700; background: var(--blue); color: #fff; border-color: var(--blue); }
+  #bDrive.on { background: #c4320a; border-color: #c4320a; }
+  #speed { min-width: 64px; text-align: center; align-self: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .opts label { display: block; margin: 3px 0; }
+  .country { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; }
+  .country label { font-weight: 700; white-space: nowrap; }
+  .country input { flex: 1; min-width: 0; padding: 6px 9px; border: 1px solid #c9d0db; border-radius: 7px; font: inherit; }
+  .keys { font-size: 12px; color: var(--muted); margin: 6px 0 10px; }
+  kbd { border: 1px solid #c9d0db; border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #fff; font-size: 11px; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0; }
+  .stat { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 7px 8px; }
+  .stat b { display: block; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 11.5px; color: var(--muted); }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: #344054; font-weight: 700; font-size: 13px; padding: 4px 0; }
+  .tools button { display: block; width: 100%; text-align: left; margin: 5px 0; padding: 7px 10px; border: 1px solid #cfd5df; border-radius: 7px; background: #fff; }
+  .tools button.danger { color: #b42318; border-color: #f1c4bf; }
+
+  /* 자전거 노선 */
+  .route .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .route button { border: 1px solid #c9d0db; background: #fff; border-radius: 8px; padding: 7px 10px; }
+  .route button.on { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  .route button.go { background: #0f7b3e; color: #fff; border-color: #0f7b3e; }
+  .route input[type=text] { flex: 1; min-width: 120px; padding: 7px 9px; border: 1px solid #c9d0db; border-radius: 7px; font: inherit; }
+  #rLen { font-weight: 700; color: #1a73e8; }
+  #rList div { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid #eef0f4; font-size: 13px; }
+  #rList div span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #rList button { padding: 4px 8px; font-size: 12px; }
+
+  /* 핸드폰·세로 화면: 위 스트리트뷰 / 아래 지도 */
+  @media (max-width: 899px), (orientation: portrait) {
+    #pano { right: 0; bottom: auto; height: var(--top); }
+    #side { top: var(--top); left: 0; width: auto; border-left: 0; border-top: 2px solid #000; }
+    #splitter { left: 0; right: 0; top: calc(var(--top) - 9px); bottom: auto; width: auto; height: 18px; cursor: row-resize; }
+    #splitter::after { top: 6px; left: 50%; width: 64px; height: 6px; margin: 0 0 0 -32px; }
+    body.resizing, body.resizing * { cursor: row-resize !important; }
+    #hud { left: 50%; top: 8px; }
+    #toast { left: 50%; max-width: calc(100% - 24px); bottom: auto; top: calc(var(--top) - 64px); }
+    #map { min-height: 160px; }
+    #panel { max-height: 52%; padding: 10px 12px 14px; }
+  }
+  @media (pointer: coarse) {
+    .keys.kb { display: none; }
+    .drive button, .route button, .tools button { min-height: 42px; }
+    #searchIn, .route input[type=text], .country input { font-size: 16px; }
+  }
+
+  /* 스트리트뷰 위 안내 */
+  #hud { position: absolute; top: 12px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; pointer-events: none; }
+  .chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: rgba(20,22,30,.78); box-shadow: 0 2px 8px rgba(0,0,0,.3); white-space: nowrap; }
+  #chipVisit.new { background: rgba(22,128,61,.9); }
+  #chipVisit.old { background: rgba(214,104,0,.95); }
+  #toast { position: absolute; bottom: 40px; left: calc((100% - var(--side)) / 2); max-width: calc(100% - var(--side) - 24px); transform: translateX(-50%); z-index: 5; display: none; }
+  #toast .chip { background: rgba(180,35,24,.92); font-size: 14px; padding: 9px 16px; white-space: normal; display: inline-block; }
+</style>
+</head>
+<body>
+
+<div id="setup">
+  <div class="card">
+    <h1>🌏 나만의 스트리트뷰</h1>
+    <p>처음 한 번만 구글 지도 <b>API 키</b>를 넣어 주세요. 키는 이 기기의 브라우저 안에만 저장되고, 다른 곳으로 보내지지 않습니다.</p>
+    <div class="err" id="setupErr"></div>
+    <input id="keyIn" placeholder="AIza로 시작하는 API 키를 붙여 넣으세요" autocomplete="off" spellcheck="false">
+    <div class="row"><button class="primary" id="keySave">시작하기</button></div>
+    <small>키 발급 방법은 같은 폴더의 <b>설명서.txt</b>를 보세요.</small>
+  </div>
+</div>
+
+<div id="connect" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55);z-index:20">
+  <div style="width:min(520px,92vw);background:#fff;border-radius:14px;padding:24px;font-size:14px">
+    <h2 style="margin:0 0 8px;font-size:19px">📁 저장 폴더 연결</h2>
+    <p id="connectMsg" style="margin:0 0 14px;color:#475467"></p>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button id="connectNo" style="padding:9px 14px;border:1px solid #c9d0db;border-radius:8px;background:#fff">나중에</button>
+      <button id="connectYes" style="padding:9px 16px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-weight:700">폴더 연결하기</button>
+    </div>
+  </div>
+</div>
+
+<div id="memoBox" style="position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:21">
+  <div style="width:min(460px,92vw);background:#fff;border-radius:14px;padding:20px 22px;font-size:14px">
+    <h2 style="margin:0 0 6px;font-size:18px">📝 캡처 메모</h2>
+    <p style="margin:0 0 10px;color:#475467">파일 이름 맨 뒤에 ＜메모＞로 붙습니다. 비워 두면 메모 없이 저장됩니다.</p>
+    <input id="memoIn" maxlength="40" placeholder="예: 강가 산책로, 벚꽃길" autocomplete="off"
+      style="width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #c9d0db;border-radius:8px;font:inherit">
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px">
+      <button id="memoSkip" style="padding:8px 14px;border:1px solid #c9d0db;border-radius:8px;background:#fff">메모 없이 (Esc)</button>
+      <button id="memoOk" style="padding:8px 16px;border:0;border-radius:8px;background:#1a73e8;color:#fff;font-weight:700">저장 (Enter)</button>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <div id="pano"></div>
+  <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
+  <div id="toast"><span class="chip" id="toastMsg"></span></div>
+  <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
+  <div id="side">
+    <div id="searchBar">
+      <input id="searchIn" placeholder="장소 이름 또는 좌표 (예: 도쿄타워 / 34.163025, 131.450094)" autocomplete="off">
+      <button id="searchGo" title="검색">🔍</button>
+      <div id="searchRes"></div>
+    </div>
+    <div id="map"></div>
+    <div id="panel">
+      <div class="drive">
+        <button id="bDrive">▶ 자동 전진</button>
+        <button id="bSlow" title="느리게 (End)">🐢</button>
+        <span id="speed">1.0초</span>
+        <button id="bFast" title="빠르게 (Home)">🐇</button>
+        <button id="bShot" title="지금 화면 캡처 (C)">📷</button>
+      </div>
+      <div class="country"><label for="countryIn">🏳️ 국가명</label>
+        <input id="countryIn" placeholder="예: 일본 (캡처 파일 이름 맨 앞에 붙음)" maxlength="30" autocomplete="off"></div>
+      <div class="keys kb"><kbd>Space</kbd> 출발/정지 · <kbd>Home</kbd> 빠르게 · <kbd>End</kbd> 느리게 · <kbd>←</kbd><kbd>→</kbd> 방향 돌리기 · <kbd>C</kbd> 캡처</div>
+      <div class="opts">
+        <label><input type="checkbox" id="oNew" checked> 갈림길에서 <b>안 가본 길</b> 먼저 가기</label>
+        <label><input type="checkbox" id="oFollow" checked> 지도가 내 위치 따라가기</label>
+        <label><input type="checkbox" id="oCover"> 스트리트뷰가 있는 길(파란 선) 보기</label>
+      </div>
+      <details class="route" id="routeBox">
+        <summary>🚲 자전거 노선 그리기 · GPX</summary>
+        <div class="row">
+          <button id="bDraw">✏️ 그리기</button>
+          <button id="bUndo" title="마지막 점 지우기">↶ 되돌리기</button>
+          <button id="bRNew">＋ 새 노선</button>
+          <span style="align-self:center">거리 <span id="rLen">0m</span> · <span id="rPts">0</span>점</span>
+        </div>
+        <div class="row"><input type="text" id="rName" placeholder="노선 이름 (예: 한강 반포-잠실)" maxlength="60" autocomplete="off">
+          <button id="bRSave">💾 저장</button></div>
+        <div class="row">
+          <button id="bGpx">⬇️ GPX 받기</button>
+          <button id="bGpxIn">📂 GPX 불러오기</button>
+          <button id="bRFollow" class="go">▶ 노선 따라 스트리트뷰</button>
+          <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
+        </div>
+        <div class="keys">✏️ 그리기를 켜고 지도를 누르면 점이 찍힙니다. 점은 끌어서 옮기고, 선 가운데의 작은 점을 끌면 점이 추가됩니다. (PC: 점 위에서 오른쪽 클릭 = 그 점 지우기)</div>
+        <div id="rList"></div>
+      </details>
+      <div class="stats">
+        <div class="stat"><b id="sDist">0m</b><span>총 이동 거리</span></div>
+        <div class="stat"><b id="sDays">0일</b><span>여행한 날</span></div>
+        <div class="stat"><b id="sPts">0</b><span>기록 지점</span></div>
+      </div>
+      <div class="keys">지도를 누르면 그곳으로 이동합니다(✏️ 그리기 중에는 점 찍기). 노란 사람 아이콘을 끌어다 놓아도 됩니다.</div>
+      <details>
+        <summary>기록 보관 · 설정</summary>
+        <div class="tools">
+          <button id="bFit">🔍 지금까지 여행 전체 보기</button>
+          <button id="bBackup">💾 백업 파일로 저장 (.json)</button>
+          <button id="bRestore">📂 백업 파일 불러오기</button>
+          <button id="bDir">📁 백업 폴더 바꾸기</button>
+          <div class="keys" id="dirLabel">백업 폴더: 아직 정하지 않음 (처음 저장할 때 고릅니다)</div>
+          <button id="bKml">🗺️ 구글 내 지도용으로 내보내기 (.kml)</button>
+          <button id="bKey">🔑 API 키 바꾸기</button>
+          <button id="bClear" class="danger">🗑️ 모든 기록 지우기</button>
+          <input type="file" id="fileIn" accept=".json,application/json" hidden>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+// =====================================================================
+// 나만의 스트리트뷰 — 공식 Google Maps JavaScript API 사용
+// 비용 메모: 페이지를 한 번 열 때 스트리트뷰 1회 + 지도 1회만 계산됩니다.
+//   이동은 같은 파노라마 객체 안에서 setPano()로 하므로 추가 요금이 없습니다.
+//   (새 StreetViewPanorama 객체를 만들지 말 것!)
+// 기록 저장: 이 파일을 연 크롬의 IndexedDB('svt' / 'kv')
+//   meta = {chunks, seg}, c0, c1, ... = [위도, 경도, 시각(초), 구간번호] 배열 (조각당 최대 2000개)
+// =====================================================================
+
+const KEY_STORE = 'svt_api_key';
+const CHUNK = 2000, MIN_STEP = 4, JUMP = 60, VISIT_R = 15;   // JUMP: 한 번에 이보다 멀리 움직이면 선을 끊음(m)
+const SPEED_MIN = 400, SPEED_MAX = 3000, SPEED_STEP = 200;
+const START = { lat: 37.566535, lng: 126.977969 }; // 기록이 없을 때 시작 위치: 서울시청
+const $ = id => document.getElementById(id);
+
+// ---------- 거리 / 격자 ----------
+function dist(a1, o1, a2, o2) {
+  const r = Math.PI / 180, dA = (a2 - a1) * r, dO = (o2 - o1) * r;
+  const s = Math.sin(dA / 2) ** 2 + Math.cos(a1 * r) * Math.cos(a2 * r) * Math.sin(dO / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function offset(lat, lng, headingDeg, meters) {
+  const h = headingDeg * Math.PI / 180;
+  return { lat: lat + (meters * Math.cos(h)) / 110540,
+           lng: lng + (meters * Math.sin(h)) / (111320 * Math.cos(lat * Math.PI / 180)) };
+}
+const CELL = 2000;
+const grid = new Map();
+const gAdd = (i, lat, lng) => { const k = Math.floor(lat * CELL) + '_' + Math.floor(lng * CELL); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(i); };
+function gNear(lat, lng, radius) {
+  const dLat = Math.ceil(radius / (111320 / CELL)) + 1;
+  const dLng = Math.min(400, Math.ceil(radius / (111320 * Math.max(0.05, Math.cos(lat * Math.PI / 180)) / CELL)) + 1);
+  const la = Math.floor(lat * CELL), lo = Math.floor(lng * CELL), out = [];
+  for (let y = la - dLat; y <= la + dLat; y++) for (let x = lo - dLng; x <= lo + dLng; x++) {
+    const a = grid.get(y + '_' + x); if (a) for (const i of a) out.push(i);
+  }
+  return out;
+}
+const fmtDate = s => { const d = new Date(s * 1000); return d.getFullYear() + '.' + (d.getMonth() + 1) + '.' + d.getDate(); };
+
+// ---------- 저장소 (IndexedDB) ----------
+const DB = {
+  db: null,
+  open() { return new Promise((ok, no) => { const r = indexedDB.open('svt', 2);
+    r.onupgradeneeded = () => { const d = r.result;
+      if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+      if (!d.objectStoreNames.contains('settings')) d.createObjectStore('settings'); };
+    r.onsuccess = () => { this.db = r.result; ok(); }; r.onerror = () => no(r.error); }); },
+  get(k) { return new Promise((ok, no) => { const r = this.db.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  setMany(obj) { return new Promise((ok, no) => { const t = this.db.transaction('kv', 'readwrite'); const s = t.objectStore('kv');
+    for (const k in obj) s.put(obj[k], k); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+  getSetting(k) { return new Promise((ok, no) => { const r = this.db.transaction('settings').objectStore('settings').get(k); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); },
+  setSetting(k, v) { return new Promise((ok, no) => { const t = this.db.transaction('settings', 'readwrite'); t.objectStore('settings').put(v, k); t.oncomplete = ok; t.onerror = () => no(t.error); }); },
+  clear() { return new Promise((ok, no) => { const t = this.db.transaction('kv', 'readwrite'); t.objectStore('kv').clear(); t.oncomplete = ok; t.onerror = () => no(t.error); }); }
+};
+
+let meta = { chunks: 0, seg: 0 }, pts = [], chunk = [], saveTimer = null;
+async function loadData() {
+  if (!DB.db) await DB.open();
+  meta = (await DB.get('meta')) || { chunks: 0, seg: 0 };
+  pts = [];
+  for (let i = 0; i < meta.chunks; i++) for (const p of ((await DB.get('c' + i)) || [])) pts.push(p);
+  chunk = meta.chunks ? pts.slice((meta.chunks - 1) * CHUNK) : [];
+  grid.clear(); pts.forEach((p, i) => gAdd(i, p[0], p[1]));
+  // 예전 버전(500m 기준)에서 순간이동이 선으로 이어진 기록을 60m 기준으로 다시 끊어 정리 (한 번만)
+  if (!meta.splitV2 && pts.length) {
+    let seg = 0, changed = false;
+    const orig = pts.map(p => p[3]);   // 원래 구간 번호(바꾸기 전 값으로 비교해야 함)
+    for (let i = 0; i < pts.length; i++) {
+      const prev = pts[i - 1];
+      if (!prev || orig[i] !== orig[i - 1] || dist(prev[0], prev[1], pts[i][0], pts[i][1]) > JUMP) seg++;
+      if (pts[i][3] !== seg) { pts[i][3] = seg; changed = true; }
+    }
+    if (changed) { await replaceAll(pts); }
+    await DB.setMany({ meta: Object.assign((await DB.get('meta')) || { chunks: 0, seg: 0 }, { splitV2: true, seg: Math.max(seg, meta.seg) }) });
+    return loadData();
+  }
+}
+function saveNow() { clearTimeout(saveTimer); saveTimer = null; return DB.setMany({ ['c' + (meta.chunks - 1)]: chunk, meta }).catch(console.error); }
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 300);
+}
+// 창을 닫거나 새로 고칠 때 아직 안 쓴 기록을 바로 저장
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && saveTimer) saveNow(); });
+async function replaceAll(list) {
+  await DB.clear();
+  const out = {}; let n = 0, seg = 0;
+  for (let i = 0; i < list.length; i += CHUNK) out['c' + n++] = list.slice(i, i + CHUNK);
+  for (const p of list) seg = Math.max(seg, p[3]);
+  out.meta = { chunks: n, seg, splitV2: true };
+  await DB.setMany(out);
+}
+
+function findVisited(lat, lng, excludeRecent, radius = VISIT_R) {
+  let best = null; const n = pts.length;
+  for (const i of gNear(lat, lng, radius)) {
+    const p = pts[i];
+    if (excludeRecent && p[3] === meta.seg && i >= n - 5) continue;
+    if (dist(lat, lng, p[0], p[1]) <= radius && (!best || p[2] < best[2])) best = p;
+  }
+  return best;
+}
+
+// ---------- 시작: 키 확인 ----------
+function showSetup(msg) {
+  $('app').style.display = 'none';
+  $('setup').style.display = 'flex';
+  if (msg) { $('setupErr').textContent = msg; $('setupErr').style.display = 'block'; }
+  $('keyIn').value = localStorage.getItem(KEY_STORE) || '';
+  $('keyIn').focus();
+}
+$('keySave').onclick = () => {
+  const k = $('keyIn').value.trim();
+  if (!/^AIza[\w-]{20,}$/.test(k)) { $('setupErr').textContent = 'API 키 형식이 아닙니다. AIza로 시작하는 문자열 전체를 붙여 넣어 주세요.'; $('setupErr').style.display = 'block'; return; }
+  localStorage.setItem(KEY_STORE, k);
+  location.reload();
+};
+$('keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') $('keySave').click(); });
+
+window.gm_authFailure = () => showSetup('구글이 이 API 키를 거부했습니다. 키가 정확한지, Maps JavaScript API가 사용 설정됐는지, 결제 계정이 연결됐는지 확인해 주세요. (하루 한도를 다 쓴 경우에도 이렇게 나올 수 있습니다.)');
+
+const apiKey = localStorage.getItem(KEY_STORE);
+if (!apiKey) showSetup();
+else {
+  $('app').style.display = 'block';
+  const s = document.createElement('script');
+  s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&v=weekly&language=ko&region=KR&callback=initApp&loading=async`;
+  s.async = true;
+  s.onerror = () => showSetup('구글 지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+  document.head.appendChild(s);
+}
+
+// ---------- 본 화면 ----------
+let teleport = true;   // 다음 위치 변화가 순간이동(지도 클릭·검색 등)이면 true → 선을 끊음
+let map, pano, coverage, posMarker, segLines = new Map(), interval = 1000, driveTimer = null, turnAnim = null, lastPanoId = null;
+
+window.initApp = async function () {
+  await loadData();
+  const last = pts[pts.length - 1];
+  const q = new URLSearchParams(location.search);
+  const qLat = parseFloat(q.get('lat')), qLng = parseFloat(q.get('lng'));
+  const start = !isNaN(qLat) && !isNaN(qLng) ? { lat: qLat, lng: qLng } : last ? { lat: last[0], lng: last[1] } : START;
+  const startPov = { heading: parseFloat(q.get('h')) || 0, pitch: parseFloat(q.get('p')) || 0 };
+
+  map = new google.maps.Map($('map'), {
+    center: start, zoom: 17, mapTypeControl: true, streetViewControl: true,
+    fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy'
+  });
+  pano = new google.maps.StreetViewPanorama($('pano'), {
+    position: start, pov: startPov, zoom: 0,
+    addressControl: true, linksControl: true, panControl: false, enableCloseButton: false,
+    fullscreenControl: true, motionTracking: false, motionTrackingControl: false, showRoadLabels: true
+  });
+  map.setStreetView(pano);   // 지도의 노란 사람 아이콘이 이 스트리트뷰를 움직임
+  if (q.get('pano')) { pano.setPano(q.get('pano')); pano.setPov(startPov); }
+  coverage = new google.maps.StreetViewCoverageLayer();
+
+  posMarker = new google.maps.Marker({ map, clickable: false, zIndex: 999,
+    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
+
+  drawAllTrails();
+  updateStats();
+  showDirLabel();
+  loadShots();
+
+  pano.addListener('position_changed', onMove);
+  pano.addListener('pov_changed', () => { const ic = posMarker.getIcon(); ic.rotation = pano.getPov().heading; posMarker.setIcon(ic); });
+  pano.addListener('status_changed', () => {
+    if (pano.getStatus() !== 'OK') toast('이 근처에는 스트리트뷰가 없습니다. 파란 선이 있는 길을 클릭해 보세요.');
+  });
+  map.addListener('click', e => {
+    if (drawing) { routeLine.getPath().push(e.latLng); return; }   // 노선 그리기 중: 점 찍기
+    teleport = true; pano.setPosition(e.latLng);
+  });
+  initRoutes();
+  map.addListener('dragstart', () => { $('oFollow').checked = false; });
+  $('oCover').onchange = () => coverage.setMap($('oCover').checked ? map : null);
+  $('oFollow').onchange = () => { if ($('oFollow').checked && pano.getPosition()) map.panTo(pano.getPosition()); };
+};
+
+function onMove() {
+  const ll = pano.getPosition(); if (!ll) return;
+  const lat = ll.lat(), lng = ll.lng();
+  posMarker.setPosition(ll);
+  if ($('oFollow').checked) map.panTo(ll);
+  const jumped = teleport; teleport = false;
+  record(lat, lng, jumped);
+}
+
+function record(lat, lng, jumped) {
+  const last = pts[pts.length - 1];
+  if (last) {
+    const d = dist(last[0], last[1], lat, lng);
+    if (d < MIN_STEP) return;
+    if (jumped || d > JUMP) meta.seg++;
+  } else meta.seg++;
+  const v = findVisited(lat, lng, true);
+  const chip = $('chipVisit');
+  chip.className = 'chip ' + (v ? 'old' : 'new');
+  chip.textContent = v ? '이미 가본 길 · ' + fmtDate(v[2]) : '새로운 길';
+
+  const p = [+lat.toFixed(6), +lng.toFixed(6), Math.floor(Date.now() / 1000), meta.seg];
+  if (meta.chunks === 0 || chunk.length >= CHUNK) { chunk = []; meta.chunks++; }
+  chunk.push(p); pts.push(p); gAdd(pts.length - 1, p[0], p[1]);
+  scheduleSave();
+  addToTrail(p);
+  updateStats();
+}
+
+// ---------- 지도에 지나온 길 ----------
+const lineStyle = { strokeColor: '#e8352f', strokeOpacity: 0.9, strokeWeight: 5, clickable: false, zIndex: 10 };
+function drawAllTrails() {
+  for (const l of segLines.values()) l.setMap(null);
+  segLines.clear();
+  const bySeg = new Map();
+  for (const p of pts) { let a = bySeg.get(p[3]); if (!a) bySeg.set(p[3], a = []); a.push({ lat: p[0], lng: p[1] }); }
+  for (const [seg, path] of bySeg) segLines.set(seg, new google.maps.Polyline(Object.assign({ map, path }, lineStyle)));
+}
+function addToTrail(p) {
+  let l = segLines.get(p[3]);
+  if (!l) { l = new google.maps.Polyline(Object.assign({ map, path: [] }, lineStyle)); segLines.set(p[3], l); }
+  l.getPath().push(new google.maps.LatLng(p[0], p[1]));
+}
+function updateStats() {
+  let d = 0;
+  for (let i = 1; i < pts.length; i++) if (pts[i][3] === pts[i - 1][3]) d += dist(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+  $('sDist').textContent = d >= 1000 ? (d / 1000).toFixed(d >= 100000 ? 0 : 1) + 'km' : Math.round(d) + 'm';
+  $('sDays').textContent = new Set(pts.map(p => fmtDate(p[2]))).size + '일';
+  $('sPts').textContent = pts.length.toLocaleString();
+}
+
+// ---------- 자동 전진 ----------
+const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; };
+
+function step() {
+  if (rf) { routeStep(); return; }
+  if (!pano || pano.getStatus() !== 'OK') return;
+  const links = pano.getLinks() || [];
+  const h = pano.getPov().heading, pos = pano.getPosition();
+  let cands = links.filter(l => l && l.pano).map(l => ({ l, diff: angDiff(h, l.heading) })).filter(c => c.diff < 100);
+  if (!cands.length) { stopDrive(); toast('앞으로 갈 길이 없습니다. ← → 로 방향을 돌린 뒤 다시 출발하세요.'); return; }
+  cands.sort((a, b) => a.diff - b.diff);
+  let pick = cands[0];
+  if ($('oNew').checked && cands.length > 1 && pos) {
+    // 그 방향으로 10m 앞 지점 근처(7m)에 기록이 있으면 '가본 길'로 봄 (지금 서 있는 자리는 10m 떨어져 있어 제외됨)
+    const isVisited = c => { const t = offset(pos.lat(), pos.lng(), c.l.heading, 10); return !!findVisited(t.lat, t.lng, false, 7); };
+    if (isVisited(pick)) { const fresh = cands.find(c => !isVisited(c)); if (fresh) pick = fresh; }
+  }
+  if (pick.l.pano === lastPanoId && cands.length === 1) { stopDrive(); toast('더 이상 앞으로 갈 수 없습니다.'); return; }
+  lastPanoId = pano.getPano();
+  pano.setPano(pick.l.pano);
+  turnTo(pick.l.heading);
+}
+
+// 길이 휘는 곳에서 시선을 부드럽게 돌림 (멀미 줄이기)
+function turnTo(target) {
+  cancelAnimationFrame(turnAnim);
+  const pov = pano.getPov(), from = pov.heading;
+  let delta = ((target - from) % 360 + 540) % 360 - 180;
+  if (Math.abs(delta) < 2) return;
+  const dur = Math.min(interval * 0.8, 700), t0 = performance.now();
+  const tick = now => {
+    const k = Math.min(1, (now - t0) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    pano.setPov({ heading: from + delta * e, pitch: pov.pitch });
+    if (k < 1) turnAnim = requestAnimationFrame(tick);
+  };
+  turnAnim = requestAnimationFrame(tick);
+}
+
+function showDrive() {
+  const on = !!driveTimer;
+  $('bDrive').classList.toggle('on', on);
+  $('bDrive').textContent = on ? '⏸ 정지' : '▶ 자동 전진';
+  $('speed').textContent = (interval / 1000).toFixed(1) + '초';
+  $('chipDrive').textContent = on ? `${rf ? '🚲 노선 따라' : '▶ 자동 전진'} · ${(interval / 1000).toFixed(1)}초마다` : (rf ? '🚲 노선 따라 · 정지' : '⏸ 정지');
+}
+function startDrive() { stopDrive(); lastPanoId = null; driveTimer = setInterval(step, interval); showDrive(); }
+function stopDrive() { clearInterval(driveTimer); driveTimer = null; showDrive(); }
+function toggleDrive() { driveTimer ? stopDrive() : startDrive(); }
+function setSpeed(d) {
+  interval = Math.max(SPEED_MIN, Math.min(SPEED_MAX, interval + d));
+  if (driveTimer) { clearInterval(driveTimer); driveTimer = setInterval(step, interval); }
+  showDrive();
+}
+$('bDrive').onclick = toggleDrive;
+$('bFast').onclick = () => setSpeed(-SPEED_STEP);
+$('bSlow').onclick = () => setSpeed(SPEED_STEP);
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || $('app').style.display === 'none') return;
+  if (e.key === ' ') { e.preventDefault(); toggleDrive(); }
+  else if (e.key === 'Home') { e.preventDefault(); setSpeed(-SPEED_STEP); }
+  else if (e.key === 'End') { e.preventDefault(); setSpeed(SPEED_STEP); }
+  else if ((e.key === 'c' || e.key === 'C' || e.key === 'ㅊ') && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); capture(); }
+}, true);
+
+let toastTimer;
+function toast(msg) {
+  $('toastMsg').textContent = msg; $('toast').style.display = 'block';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').style.display = 'none', 4000);
+}
+
+// ---------- 캡처 ----------
+// 크롬의 '탭 공유' 기능으로 지금 이 탭을 한 장 찍고, 스트리트뷰 부분만 잘라 아래에 좌표·주소·날짜를 적어 저장.
+// 저장 위치: 백업 폴더 안의 '캡처' 폴더 (폴더 지정이 안 되면 다운로드 폴더)
+// 찍은 위치는 settings store의 'shots' 목록에 남기고 지도에 📷 표시.
+let shots = [], shotMarkers = [], infoWin = null;
+const pad = n => String(n).padStart(2, '0');
+async function loadShots() {
+  shots = (await DB.getSetting('shots').catch(() => null)) || [];
+  shots.forEach(addShotMarker);
+}
+function addShotMarker(sh) {
+  const m = new google.maps.Marker({ map, position: { lat: sh.lat, lng: sh.lng }, label: { text: '📷', fontSize: '16px' },
+    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 11, fillColor: '#fff', fillOpacity: 0.95, strokeColor: '#1a73e8', strokeWeight: 2 }, zIndex: 900 });
+  m.addListener('click', () => {
+    if (!infoWin) infoWin = new google.maps.InfoWindow();
+    const box = document.createElement('div');
+    box.style.cssText = 'font:13px/1.5 sans-serif;max-width:240px';
+    box.innerHTML = `<b>📷 ${esc(sh.memo || sh.when)}</b>${sh.memo ? ' · ' + esc(sh.when) : ''}<br>${sh.addr ? sh.addr + '<br>' : ''}<small>${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}</small><br><small>${sh.file}</small><br>`;
+    const go = document.createElement('a'); go.href = '#'; go.textContent = '이 장면으로 이동';
+    go.onclick = ev => { ev.preventDefault(); infoWin.close(); teleport = true; if (sh.pano) pano.setPano(sh.pano); else pano.setPosition({ lat: sh.lat, lng: sh.lng });
+      pano.setPov({ heading: sh.heading || 0, pitch: sh.pitch || 0 }); };
+    box.appendChild(go);
+    infoWin.setContent(box); infoWin.open({ map, anchor: m });
+  });
+  shotMarkers.push(m);
+}
+async function grabTabFrame() {
+  const stream = await navigator.mediaDevices.getDisplayMedia({
+    video: { displaySurface: 'browser' }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include', surfaceSwitching: 'exclude' });
+  const track = stream.getVideoTracks()[0];
+  try {
+    await new Promise(r => setTimeout(r, 400));   // 공유 시작 직후 화면이 자리 잡을 시간
+    if ('ImageCapture' in window) return await new ImageCapture(track).grabFrame();
+    const v = document.createElement('video'); v.srcObject = stream; v.muted = true; await v.play();
+    await new Promise(r => requestAnimationFrame(r));
+    return await createImageBitmap(v);
+  } finally { track.stop(); }
+}
+// 폴더가 이미 허락된 상태인지 (묻지 않고 확인만)
+async function readyDir() {
+  const h = await DB.getSetting('backupDir').catch(() => null);
+  if (!h) return null;
+  return (await h.queryPermission({ mode: 'readwrite' })) === 'granted' ? h : null;
+}
+// 연결 안내 창: [폴더 연결하기]를 누르는 그 순간에 크롬 허락/폴더 고르기를 함
+async function askConnect() {
+  const h = await DB.getSetting('backupDir').catch(() => null);
+  $('connectMsg').innerHTML = h
+    ? `크롬을 새로 열어서 <b>'${esc(h.name)}'</b> 폴더에 다시 저장 허락이 필요합니다.<br>[폴더 연결하기] → 크롬 창에서 <b>[수정 허용]</b>을 누르세요. (가능하면 <b>'방문할 때마다 허용'</b>)`
+    : `백업 파일과 캡처 사진을 저장할 폴더를 한 번만 골라 주세요.<br>[폴더 연결하기] → 바탕화면의 <b>[스트리트뷰 자동주행]</b> 폴더 선택 → [수정 허용].<br>백업 파일(.json)은 그 폴더에, 캡처 사진은 그 안의 <b>[캡처화면]</b> 폴더에 저장됩니다.`;
+  $('connect').style.display = 'flex';
+  return new Promise(done => {
+    $('connectNo').onclick = () => { $('connect').style.display = 'none'; done(null); };
+    $('connectYes').onclick = async () => {
+      try {
+        let d = null;
+        if (h && (await h.requestPermission({ mode: 'readwrite' })) === 'granted') d = h;
+        if (!d) d = await pickDir();
+        $('connect').style.display = 'none'; done(d);
+      } catch (err) {
+        if (err.name !== 'AbortError') alert('폴더를 연결하지 못했습니다: ' + err.message);
+      }
+    };
+  });
+}
+const cleanName = t => String(t || '').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim();
+// 찍은 직후 메모 묻기 → 문자열('' = 메모 없음)
+function askMemo() {
+  return new Promise(done => {
+    const box = $('memoBox'), inp = $('memoIn');
+    inp.value = ''; box.style.display = 'flex'; setTimeout(() => inp.focus(), 30);
+    const finish = v => { box.style.display = 'none'; inp.onkeydown = null; done(cleanName(v)); };
+    $('memoOk').onclick = () => finish(inp.value);
+    $('memoSkip').onclick = () => finish('');
+    inp.onkeydown = e => {
+      if (e.isComposing) return;   // 한글 입력 중 Enter는 글자 확정용
+      if (e.key === 'Enter') { e.preventDefault(); finish(inp.value); }
+      if (e.key === 'Escape') { e.preventDefault(); finish(''); }
+    };
+  });
+}
+async function capture() {
+  if (!pano || !pano.getPosition()) return;
+  if ($('memoBox').style.display === 'flex') return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { alert('이 브라우저는 화면 캡처를 지원하지 않습니다. 크롬으로 열어 주세요.'); return; }
+  let dir = FS_OK ? await readyDir() : null;
+  if (FS_OK && !dir) {
+    dir = await askConnect();
+    if (dir) toast(`📁 '${dir.name}' 폴더 연결 완료 — 이제 📷(또는 C)를 다시 누르세요`);
+    return;   // 크롬 규칙상 허락 직후에는 화면 공유를 이어서 못 하므로, 한 번 더 눌러야 찍힘
+  }
+  const wasDriving = !!driveTimer; if (wasDriving) stopDrive();
+  const pos = pano.getPosition(), pov = pano.getPov(), lat = pos.lat(), lng = pos.lng();
+  const loc = pano.getLocation && pano.getLocation();
+  const addr = (loc && loc.description) || '';
+  const country = cleanName($('countryIn').value);
+  const placeTxt = [country, cleanName(addr).slice(0, 80)].filter(Boolean).join(', ');
+  const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  let frame;
+  $('hud').style.visibility = 'hidden'; $('toast').style.display = 'none';
+  try { frame = await grabTabFrame(); }
+  catch (err) { $('hud').style.visibility = ''; if (err.name === 'NotAllowedError' || err.name === 'AbortError') toast('캡처를 취소했습니다'); else alert('캡처하지 못했습니다: ' + err.message); return; }
+  $('hud').style.visibility = '';
+  const memo = await askMemo();
+
+  // 스트리트뷰 부분만 잘라내기
+  const r = $('pano').getBoundingClientRect(), k = frame.width / window.innerWidth;
+  const sw = Math.round(r.width * k), sh = Math.round(r.height * k);
+  const strip = Math.max(70, Math.round(sw * 0.05));
+  const cv = document.createElement('canvas'); cv.width = sw; cv.height = sh + strip;
+  const g = cv.getContext('2d');
+  g.drawImage(frame, Math.round(r.left * k), Math.round(r.top * k), sw, sh, 0, 0, sw, sh);
+  g.fillStyle = '#14161d'; g.fillRect(0, sh, sw, strip);
+  const f1 = Math.round(strip * 0.34), f2 = Math.round(strip * 0.25);
+  g.fillStyle = '#fff'; g.font = `bold ${f1}px "Malgun Gothic", sans-serif`; g.textBaseline = 'middle';
+  g.fillText(`📍 ${lat.toFixed(6)}, ${lng.toFixed(6)}${memo ? '   📝 ' + memo : ''}`, Math.round(strip * 0.25), sh + strip * 0.36);
+  g.fillStyle = '#c9cfdb'; g.font = `${f2}px "Malgun Gothic", sans-serif`;
+  g.fillText(`${placeTxt ? placeTxt + '  ·  ' : ''}${when}  ·  바라본 방향 ${Math.round(((pov.heading % 360) + 360) % 360)}°`, Math.round(strip * 0.25), sh + strip * 0.74);
+  g.textAlign = 'right'; g.fillStyle = '#8a92a3';
+  g.fillText('Imagery © Google', sw - Math.round(strip * 0.25), sh + strip * 0.36);
+
+  const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'));
+  // 파일 이름: "스트리트뷰 주소 [위도, 경도]"  예) 야마구치시, 야마구치현 [34.163025, 131.450094].png
+  //   좌표를 [ ]로 감싸서 파일 이름으로 찾기/거르기 쉽게 함.
+  //   같은 이름의 .html도 함께 만듦(열어서 사진을 누르면 그 장소로). 같은 이름이 있으면 (2), (3) …
+  const coordTxt = `[${lat.toFixed(6)}, ${lng.toFixed(6)}]`;
+  // 예) 일본, 야마구치시, 야마구치현 [34.163025, 131.450094] ＜강가 산책로＞   (윈도우 파일 이름에 < > 를 못 써서 전각 ＜＞ 사용)
+  const baseName = (placeTxt ? placeTxt + ' ' : '') + coordTxt + (memo ? ` ＜${memo}＞` : '');
+  let stem = baseName, file = stem + '.png';
+  let savedIn = '다운로드', pendingPage = null;
+  try {
+    if (!dir) throw new Error('nofs');
+    const sub = dir.name === CAP_DIR ? dir : await dir.getDirectoryHandle(CAP_DIR, { create: true });
+    for (let n = 2; n < 100; n++) {
+      try { await sub.getFileHandle(file); stem = `${baseName} (${n})`; file = stem + '.png'; } catch (e) { break; }   // 없으면 그 이름 사용
+    }
+    const fh = await sub.getFileHandle(file, { create: true });
+    const w = await fh.createWritable(); await w.write(blob); await w.close();
+    pendingPage = { sub, name: stem + '.html' };
+    savedIn = (dir.name === CAP_DIR ? '' : dir.name + '\\') + CAP_DIR;
+    var albumDir = sub;
+  } catch (err) {
+    if (dir) alert('폴더에 저장하지 못해 다운로드 폴더에 저장합니다: ' + err.message);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  }
+  const rec = { lat, lng, when, addr: placeTxt, memo, file, page: pendingPage ? pendingPage.name : null, pano: pano.getPano(), heading: pov.heading, pitch: pov.pitch, inFolder: !!albumDir };
+  shots.push(rec); DB.setSetting('shots', shots).catch(console.error); addShotMarker(rec);
+  if (pendingPage) await writePhotoPage(pendingPage.sub, pendingPage.name, rec).catch(console.error);
+  if (albumDir) await writeAlbum(albumDir).catch(console.error);
+  toast(`📷 캡처 저장: ${savedIn} 폴더 · ${file}` + (albumDir ? ' (캡처 앨범.html 갱신)' : ''));
+  if (wasDriving) startDrive();
+}
+$('bShot').onclick = capture;
+if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) $('bShot').style.display = 'none';
+
+// 국가명(수기 입력) — 이 크롬에 기억됨. 캡처 파일 이름 맨 앞에 "국가명, " 으로 붙음
+$('countryIn').value = localStorage.getItem('svt_country') || '';
+$('countryIn').addEventListener('input', () => localStorage.setItem('svt_country', $('countryIn').value.trim()));
+$('countryIn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); } });
+
+// 사진을 누르면 그 장소로 가는 앨범 페이지 (캡처 폴더 안 '캡처 앨범.html')
+const gmapsPanoUrl = sh => sh.pano
+  ? `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(sh.pano)}&heading=${Math.round(sh.heading || 0)}&pitch=${Math.round(sh.pitch || 0)}`
+  : `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${sh.lat.toFixed(6)},${sh.lng.toFixed(6)}&heading=${Math.round(sh.heading || 0)}`;
+const myViewerUrl = sh => `../${encodeURIComponent('나만의 스트리트뷰.html')}?lat=${sh.lat.toFixed(6)}&lng=${sh.lng.toFixed(6)}&h=${Math.round(sh.heading || 0)}&p=${Math.round(sh.pitch || 0)}` + (sh.pano ? `&pano=${encodeURIComponent(sh.pano)}` : '');
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// 사진과 같은 이름의 html: 열면 사진이 크게 보이고, 사진을 누르면 구글 지도에서 그 장면이 열림
+async function writePhotoPage(dir, name, sh) {
+  const g = gmapsPanoUrl(sh);
+  const html = `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>${esc(name.replace(/\.html$/, ''))}</title>
+<style>body{margin:0;background:#111;color:#eee;font:14px/1.5 "Malgun Gothic",sans-serif;text-align:center}
+img{max-width:100%;max-height:86vh;display:block;margin:0 auto;cursor:pointer} p{margin:10px} a{color:#8ab4f8}</style></head><body>
+<a href="${esc(g)}" title="구글 지도에서 이 장면 열기"><img src="${esc(encodeURIComponent(sh.file))}" alt="${esc(sh.file)}"></a>
+<p>${sh.memo ? '📝 <b>' + esc(sh.memo) + '</b> · ' : ''}<b>${esc(sh.addr || '')}</b> 📍 ${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)} · ${esc(sh.when)}<br>
+사진을 누르면 구글 지도에서 이 장면이 열립니다 · <a href="${esc(g)}">구글 지도에서 열기 ↗</a> · <a href="${esc(myViewerUrl(sh))}">나만의 스트리트뷰에서 열기</a></p>
+</body></html>`;
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable(); await w.write(html); await w.close();
+}
+async function writeAlbum(dir) {
+  const list = shots.filter(sh => sh.inFolder !== false).slice().reverse();
+  const cards = list.map(sh => `
+  <figure>
+    <a href="${esc(gmapsPanoUrl(sh))}" target="_blank" title="구글 지도에서 이 장면 열기"><img src="${esc(encodeURIComponent(sh.file))}" loading="lazy" alt="${esc(sh.file)}"></a>
+    <figcaption>${sh.memo ? '📝 <b>' + esc(sh.memo) + '</b><br>' : ''}<b>${esc(sh.addr || sh.when)}</b>${sh.addr ? ' · ' + esc(sh.when) : ''}<br>
+      📍 ${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}<br>
+      <a href="${esc(gmapsPanoUrl(sh))}" target="_blank">구글 지도에서 열기 ↗</a> ·
+      <a href="${esc(myViewerUrl(sh))}">나만의 스트리트뷰에서 열기</a></figcaption>
+  </figure>`).join('');
+  const html = `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><title>캡처 앨범</title>
+<style>
+ body{margin:0;padding:24px;font:14px/1.5 "Malgun Gothic",sans-serif;background:#f3f5f8;color:#1d2433}
+ h1{font-size:22px;margin:0 0 4px} p.sub{color:#667085;margin:0 0 20px}
+ .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px}
+ figure{margin:0;background:#fff;border:1px solid #dde1e8;border-radius:10px;overflow:hidden}
+ figure img{display:block;width:100%;cursor:pointer;transition:opacity .15s} figure img:hover{opacity:.85}
+ figcaption{padding:10px 12px;font-size:13px} a{color:#1a73e8}
+</style></head><body>
+<h1>📷 스트리트뷰 캡처 앨범</h1>
+<p class="sub">사진을 누르면 구글 지도에서 그 장소·그 방향의 스트리트뷰가 열립니다. 모두 ${list.length}장 · 이 페이지는 캡처할 때마다 자동으로 새로 만들어집니다.</p>
+<div class="grid">${cards}
+</div></body></html>`;
+  const fh = await dir.getFileHandle('캡처 앨범.html', { create: true });
+  const w = await fh.createWritable(); await w.write(html); await w.close();
+}
+
+// ---------- 스트리트뷰 / 지도 경계 끌기 ----------
+// 넓은 화면: 좌우(--side = 지도 쪽 폭) / 핸드폰·세로 화면: 위아래(--top = 스트리트뷰 높이)
+const SIDE_DEFAULT = 380, TOP_DEFAULT = 0.42;
+const stacked = matchMedia('(max-width: 899px), (orientation: portrait)');
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function setSide(px) {
+  const w = Math.max(260, Math.min(window.innerWidth - 300, Math.round(px)));
+  document.documentElement.style.setProperty('--side', w + 'px');
+  return w;
+}
+function setTop(px) {
+  const h = Math.max(140, Math.min(window.innerHeight - 200, Math.round(px)));
+  document.documentElement.style.setProperty('--top', h + 'px');
+  return h;
+}
+const applySizes = () => {
+  setSide(parseInt(lsGet('svt_side')) || SIDE_DEFAULT);
+  setTop((parseFloat(lsGet('svt_topr')) || TOP_DEFAULT) * window.innerHeight);
+};
+applySizes();
+(() => {
+  const sp = $('splitter');
+  sp.addEventListener('pointerdown', e => {
+    e.preventDefault(); sp.setPointerCapture(e.pointerId);
+    sp.classList.add('drag'); document.body.classList.add('resizing');
+  });
+  sp.addEventListener('pointermove', e => {
+    if (!sp.classList.contains('drag')) return;
+    if (stacked.matches) setTop(e.clientY); else setSide(window.innerWidth - e.clientX);
+  });
+  const end = e => {
+    if (!sp.classList.contains('drag')) return;
+    sp.classList.remove('drag'); document.body.classList.remove('resizing');
+    const cs = getComputedStyle(document.documentElement);
+    if (stacked.matches) lsSet('svt_topr', (parseInt(cs.getPropertyValue('--top')) / window.innerHeight).toFixed(3));
+    else lsSet('svt_side', parseInt(cs.getPropertyValue('--side')));
+  };
+  sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
+  sp.addEventListener('dblclick', () => {
+    if (stacked.matches) { lsSet('svt_topr', TOP_DEFAULT); } else { lsSet('svt_side', SIDE_DEFAULT); }
+    applySizes();
+  });
+  window.addEventListener('resize', applySizes);
+})();
+
+// ---------- 🚲 자전거 노선 그리기 · GPX ----------
+// 노선 = {id, name, pts:[[lat,lng],...], updated}. 저장: settings store 'routes', 그리던 노선은 'routeDraft'.
+// 그리기 중 지도 클릭 = 점 추가. 편집 가능한 선(점 끌기, 가운데 점 끌어 추가, PC 오른쪽 클릭 = 점 삭제).
+// '노선 따라 스트리트뷰': 노선을 12m 간격으로 나눠, 각 지점 30m 안의 가장 가까운 스트리트뷰로 차례로 이동
+//   (StreetViewService.getPanorama = 메타데이터 조회, 파노라마 객체는 그대로 하나 → 추가 요금 없음)
+// 참고: 한국에서는 구글 지도의 자전거 길찾기가 안 되므로 노선은 직접 점을 찍어 그림.
+let routes = [], curRoute = null, routeLine = null, drawing = false, rf = null, draftTimer = null;
+const fmtLen = d => d >= 1000 ? (d / 1000).toFixed(d >= 100000 ? 0 : 2) + 'km' : Math.round(d) + 'm';
+const routePts = () => routeLine ? routeLine.getPath().getArray().map(ll => [+ll.lat().toFixed(6), +ll.lng().toFixed(6)]) : [];
+function pathLen(a) { let d = 0; for (let i = 1; i < a.length; i++) d += dist(a[i - 1][0], a[i - 1][1], a[i][0], a[i][1]); return d; }
+function bearing(a1, o1, a2, o2) {
+  const r = Math.PI / 180, y = Math.sin((o2 - o1) * r) * Math.cos(a2 * r);
+  const x = Math.cos(a1 * r) * Math.sin(a2 * r) - Math.sin(a1 * r) * Math.cos(a2 * r) * Math.cos((o2 - o1) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+function setRoutePath(list) {
+  const path = routeLine.getPath(); path.clear();
+  list.forEach(p => path.push(new google.maps.LatLng(p[0], p[1])));
+}
+function routeChanged() {
+  const a = routePts();
+  $('rLen').textContent = fmtLen(pathLen(a)); $('rPts').textContent = a.length;
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => DB.setSetting('routeDraft', { id: curRoute && curRoute.id, name: $('rName').value, pts: a }).catch(() => {}), 500);
+}
+async function initRoutes() {
+  routeLine = new google.maps.Polyline({ map, path: [], editable: true, strokeColor: '#1a73e8', strokeOpacity: 0.95, strokeWeight: 6, zIndex: 20 });
+  const path = routeLine.getPath();
+  ['insert_at', 'remove_at', 'set_at'].forEach(ev => path.addListener(ev, routeChanged));
+  routeLine.addListener('rightclick', e => { if (e.vertex != null) routeLine.getPath().removeAt(e.vertex); });
+  routes = (await DB.getSetting('routes').catch(() => null)) || [];
+  const draft = await DB.getSetting('routeDraft').catch(() => null);
+  if (draft && draft.pts && draft.pts.length) {
+    curRoute = routes.find(r => r.id === draft.id) || null;
+    $('rName').value = draft.name || '';
+    setRoutePath(draft.pts);
+    if (lsGet('svt_routeOpen') !== '0') $('routeBox').open = true;
+  }
+  renderRoutes(); routeChanged();
+}
+$('routeBox').addEventListener('toggle', () => lsSet('svt_routeOpen', $('routeBox').open ? '1' : '0'));
+function setDrawing(on) {
+  drawing = on;
+  $('bDraw').classList.toggle('on', on);
+  $('bDraw').textContent = on ? '✅ 그리기 끝' : '✏️ 그리기';
+  if (map) map.setOptions({ draggableCursor: on ? 'crosshair' : null });
+  if (on) { $('routeBox').open = true; toast('✏️ 지도를 누를 때마다 노선 점이 찍힙니다'); }
+}
+$('bDraw').onclick = () => setDrawing(!drawing);
+$('bUndo').onclick = () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); };
+$('bRNew').onclick = () => {
+  if (routePts().length && !confirm('지금 노선을 지우고 새 노선을 시작할까요?\n(저장하지 않은 점은 사라집니다)')) return;
+  curRoute = null; $('rName').value = ''; setRoutePath([]); setDrawing(true);
+};
+$('rName').addEventListener('input', routeChanged);
+async function saveRoutes() { await DB.setSetting('routes', routes).catch(console.error); renderRoutes(); }
+$('bRSave').onclick = async () => {
+  const a = routePts();
+  if (a.length < 2) { toast('점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
+  const name = cleanName($('rName').value) || `노선 ${today()}`;
+  $('rName').value = name;
+  if (curRoute) Object.assign(curRoute, { name, pts: a, updated: Date.now() });
+  else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, updated: Date.now() }; routes.push(curRoute); }
+  await saveRoutes(); routeChanged(); toast(`💾 '${name}' 저장 (${fmtLen(pathLen(a))})`);
+};
+function renderRoutes() {
+  const box = $('rList'); box.innerHTML = '';
+  routes.slice().sort((a, b) => b.updated - a.updated).forEach(r => {
+    const row = document.createElement('div');
+    const t = document.createElement('span'); t.textContent = `${r.name} · ${fmtLen(pathLen(r.pts))}`;
+    const open = document.createElement('button'); open.textContent = '열기';
+    open.onclick = () => { curRoute = r; $('rName').value = r.name; setRoutePath(r.pts); fitRoute(); };
+    const del = document.createElement('button'); del.textContent = '삭제';
+    del.onclick = async () => { if (!confirm(`'${r.name}' 노선을 지울까요?`)) return; routes = routes.filter(x => x !== r); if (curRoute === r) curRoute = null; await saveRoutes(); };
+    row.append(t, open, del); box.appendChild(row);
+  });
+}
+function fitRoute() {
+  const a = routePts(); if (!a.length) return;
+  const b = new google.maps.LatLngBounds(); a.forEach(p => b.extend({ lat: p[0], lng: p[1] }));
+  $('oFollow').checked = false; map.fitBounds(b, 40);
+}
+// GPX 내보내기 / 불러오기
+function toGpx(name, a) {
+  const e = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="나만의 스트리트뷰" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${e(name)}</name><time>${new Date().toISOString()}</time></metadata>
+  <trk><name>${e(name)}</name><type>cycling</type><trkseg>
+${a.map(p => `    <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"></trkpt>`).join('\n')}
+  </trkseg></trk>
+</gpx>`;
+}
+$('bGpx').onclick = () => {
+  const a = routePts();
+  if (a.length < 2) { toast('GPX로 받을 노선이 없습니다. 먼저 노선을 그려 주세요'); return; }
+  const name = cleanName($('rName').value) || `노선 ${today()}`;
+  download(`${name}.gpx`, toGpx(name, a), 'application/gpx+xml');
+  toast(`⬇️ ${name}.gpx 다운로드 (${fmtLen(pathLen(a))})`);
+};
+$('bGpxIn').onclick = () => $('gpxIn').click();
+$('gpxIn').onchange = async ev => {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try {
+    const doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+    let nodes = [...doc.getElementsByTagName('trkpt')];
+    if (!nodes.length) nodes = [...doc.getElementsByTagName('rtept')];
+    if (!nodes.length) nodes = [...doc.getElementsByTagName('wpt')];
+    const a = nodes.map(n => [+n.getAttribute('lat'), +n.getAttribute('lon')]).filter(p => isFinite(p[0]) && isFinite(p[1]));
+    if (a.length < 2) throw new Error('좌표가 들어 있지 않습니다');
+    const nm = doc.getElementsByTagName('name')[0];
+    curRoute = null; $('rName').value = cleanName(nm ? nm.textContent : f.name.replace(/\.gpx$/i, ''));
+    setRoutePath(a); fitRoute(); $('routeBox').open = true;
+    toast(`📂 GPX 불러옴: ${a.length}점 · ${fmtLen(pathLen(a))} (저장하려면 💾)`);
+  } catch (err) { alert('GPX를 읽지 못했습니다: ' + err.message); }
+};
+// 노선 따라 스트리트뷰
+function sampleRoute(a, stepM) {
+  const out = [a[0]];
+  for (let i = 1; i < a.length; i++) {
+    const [la1, lo1] = a[i - 1], [la2, lo2] = a[i], d = dist(la1, lo1, la2, lo2), n = Math.max(1, Math.round(d / stepM));
+    for (let k = 1; k <= n; k++) out.push([la1 + (la2 - la1) * k / n, lo1 + (lo2 - lo1) * k / n]);
+  }
+  return out;
+}
+async function routeStep() {
+  if (!rf || rf.busy) return;
+  rf.busy = true;
+  const sv = new google.maps.StreetViewService();
+  try {
+    while (rf && rf.i < rf.s.length - 1) {
+      rf.i++;
+      const [la, lo] = rf.s[rf.i];
+      let data;
+      try { ({ data } = await sv.getPanorama({ location: { lat: la, lng: lo }, radius: 30, preference: google.maps.StreetViewPreference.NEAREST, sources: [google.maps.StreetViewSource.OUTDOOR] })); }
+      catch (e) { continue; }   // 그 지점 근처에 스트리트뷰 없음 → 다음 지점
+      if (!rf || data.location.pano === pano.getPano()) continue;
+      const nx = rf.s[Math.min(rf.i + 3, rf.s.length - 1)], ll = data.location.latLng;
+      const h = rf.i >= rf.s.length - 1 ? pano.getPov().heading : bearing(ll.lat(), ll.lng(), nx[0], nx[1]);
+      pano.setPano(data.location.pano); turnTo(h);
+      return;
+    }
+    if (rf) { stopDrive(); toast(`🏁 노선 끝에 도착했습니다 (${rf.name})`); }
+  } finally { if (rf) rf.busy = false; }
+}
+function setRouteFollow(on) {
+  if (on) {
+    const a = routePts();
+    if (a.length < 2) { toast('따라갈 노선이 없습니다. 먼저 노선을 그리거나 불러오세요'); return; }
+    setDrawing(false);
+    const s = sampleRoute(a, 12);
+    // 지금 위치에서 가장 가까운 노선 지점부터 (노선에서 200m 넘게 떨어져 있으면 출발점부터)
+    let i0 = 0, best = Infinity;
+    const pos = pano && pano.getPosition();
+    if (pos) s.forEach((p, i) => { const d = dist(pos.lat(), pos.lng(), p[0], p[1]); if (d < best) { best = d; i0 = i; } });
+    if (best > 200) i0 = 0;
+    rf = { s, i: Math.max(0, i0 - 1), name: cleanName($('rName').value) || '노선' };
+    if (best > 200) teleport = true;
+    $('bRFollow').textContent = '⏹ 노선 따라가기 끝'; $('bRFollow').classList.remove('go');
+    startDrive();
+  } else {
+    rf = null; stopDrive();
+    $('bRFollow').textContent = '▶ 노선 따라 스트리트뷰'; $('bRFollow').classList.add('go');
+  }
+}
+$('bRFollow').onclick = () => setRouteFollow(!rf);
+
+// ---------- 검색 ----------
+// 좌표(예: 34.163025, 131.450094 / [34.16, 131.45])는 바로 이동(무료).
+// 장소 이름은 Geocoding API 사용 → 구글 콘솔에서 Geocoding API를 켜고 키 제한에 추가해야 함(월 1만 회 무료).
+// 찾은 곳 근처 1km 안에서 가장 가까운 스트리트뷰로 이동 (StreetViewService = 메타데이터, 무료).
+function goTo(lat, lng, label) {
+  $('searchRes').style.display = 'none';
+  const ll = new google.maps.LatLng(lat, lng);
+  map.setCenter(ll); map.setZoom(16);
+  new google.maps.StreetViewService().getPanorama({ location: ll, radius: 1000, preference: google.maps.StreetViewPreference.NEAREST, sources: [google.maps.StreetViewSource.OUTDOOR] })
+    .then(({ data }) => { teleport = true; pano.setPano(data.location.pano); $('oFollow').checked = true; toast(`🔍 ${label || '검색한 곳'} 근처 스트리트뷰로 이동했습니다`); })
+    .catch(() => toast(`${label || '그곳'} 근처 1km 안에 스트리트뷰가 없습니다. 지도에서 파란 선(스트리트뷰 있는 길)을 클릭해 보세요.`));
+  $('oCover').checked = true; coverage.setMap(map);
+}
+async function doSearch() {
+  const q = $('searchIn').value.trim(); if (!q || !map) return;
+  const m = q.replace(/[\[\]()]/g, ' ').match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[, ]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) { goTo(+m[1], +m[2], `${(+m[1]).toFixed(6)}, ${(+m[2]).toFixed(6)}`); return; }
+  try {
+    const { results } = await new google.maps.Geocoder().geocode({ address: q, language: 'ko' });
+    if (!results || !results.length) { toast('검색 결과가 없습니다'); return; }
+    if (results.length === 1) { const l = results[0].geometry.location; goTo(l.lat(), l.lng(), results[0].formatted_address); return; }
+    const box = $('searchRes'); box.innerHTML = '';
+    results.slice(0, 6).forEach(r => {
+      const d = document.createElement('div'); d.textContent = r.formatted_address;
+      d.onclick = () => { const l = r.geometry.location; goTo(l.lat(), l.lng(), r.formatted_address); };
+      box.appendChild(d);
+    });
+    box.style.display = 'block';
+  } catch (err) {
+    const denied = /REQUEST_DENIED|not authorized|not activated/i.test(String(err && (err.code || err.message || err)));
+    alert(denied
+      ? '장소 이름 검색은 구글 Geocoding API가 켜져 있어야 합니다.\n설명서 7-4-4를 보고 켜 주세요. (좌표 검색은 지금도 됩니다)'
+      : '검색하지 못했습니다: ' + (err && err.message || err));
+  }
+}
+$('searchGo').onclick = doSearch;
+$('searchIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } if (e.key === 'Escape') $('searchRes').style.display = 'none'; });
+document.addEventListener('click', e => { if (!$('searchBar').contains(e.target)) $('searchRes').style.display = 'none'; });
+
+// ---------- 보관 ----------
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const today = () => new Date().toISOString().slice(0, 10);
+$('bFit').onclick = () => {
+  if (!pts.length) return;
+  const b = new google.maps.LatLngBounds(); pts.forEach(p => b.extend({ lat: p[0], lng: p[1] }));
+  $('oFollow').checked = false; map.fitBounds(b, 30);
+};
+// ---------- 백업 폴더 (크롬의 파일 시스템 접근 기능) ----------
+// 처음 한 번 폴더를 고르면(기본으로 바탕화면에서 시작) 그 폴더를 기억해 두고, 다음부터는 바로 그 폴더에 저장.
+// 크롬을 새로 열면 첫 저장 때 "이 폴더에 저장 허용?" 을 한 번 물을 수 있음(크롬 보안 규칙).
+const FS_OK = 'showDirectoryPicker' in window;
+if (!FS_OK) $('bDir').style.display = 'none';
+async function showDirLabel() {
+  const h = await DB.getSetting('backupDir').catch(() => null);
+  $('dirLabel').textContent = !FS_OK ? '백업 파일은 다운로드 폴더에 저장됩니다 (이 브라우저는 폴더 지정을 지원하지 않음)'
+    : h ? `백업 폴더: ${h.name}` : '백업 폴더: 아직 정하지 않음 (처음 저장할 때 고릅니다)';
+}
+const CAP_DIR = '캡처화면';
+async function pickDir() {
+  const h = await window.showDirectoryPicker({ id: 'svt-backup', mode: 'readwrite', startIn: 'desktop' });
+  if (h.name !== CAP_DIR) {
+    let isMain = false;
+    try { await h.getFileHandle('나만의 스트리트뷰.html'); isMain = true; } catch (e) {}
+    if (!isMain && !confirm(`고른 폴더 '${h.name}'는 [스트리트뷰 자동주행] 폴더가 아닌 것 같습니다.\n그래도 이 폴더를 쓸까요?\n(취소를 누르고 바탕화면의 [스트리트뷰 자동주행] 폴더를 고르는 것을 권합니다)`)) {
+      const e = new Error('cancel'); e.name = 'AbortError'; throw e;
+    }
+  }
+  await DB.setSetting('backupDir', h);
+  showDirLabel();
+  return h;
+}
+const backupText = () => JSON.stringify({ app: 'streetview-travel-log', version: 2, points: pts, routes, shots });
+$('bBackup').onclick = async () => {
+  const name = `streetview-travel-${today()}.json`;
+  if (!FS_OK) { download(name, backupText(), 'application/json'); return; }
+  try {
+    const dir = (await readyDir()) || (await askConnect());
+    if (!dir) return;
+    const fh = await dir.getFileHandle(name, { create: true });
+    const w = await fh.createWritable(); await w.write(backupText()); await w.close();
+    toast(`'${dir.name}' 폴더에 ${name} 저장 완료`);
+  } catch (err) {
+    if (err.name === 'AbortError') return;   // 폴더 고르기를 취소함
+    alert('폴더에 저장하지 못해 다운로드 폴더로 저장합니다. (' + err.message + ')');
+    download(name, backupText(), 'application/json');
+  }
+};
+$('bDir').onclick = async () => {
+  if (!FS_OK) { alert('이 브라우저는 폴더 지정을 지원하지 않습니다. 크롬으로 열어 주세요.'); return; }
+  try { const h = await pickDir(); toast(`앞으로 '${h.name}' 폴더에 백업합니다`); } catch (err) { if (err.name !== 'AbortError') alert(err.message); }
+};
+$('bKml').onclick = () => {
+  const bySeg = new Map(); for (const p of pts) { let a = bySeg.get(p[3]); if (!a) bySeg.set(p[3], a = []); a.push(p); }
+  let i = 0, body = '';
+  for (const s of bySeg.values()) if (s.length > 1)
+    body += `<Placemark><name>구간 ${++i} (${fmtDate(s[0][2])})</name><styleUrl>#t</styleUrl><LineString><coordinates>${s.map(p => p[1] + ',' + p[0] + ',0').join(' ')}</coordinates></LineString></Placemark>\n`;
+  download(`streetview-travel-${today()}.kml`, `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>스트리트뷰 여행 기록 ${today()}</name>\n<Style id="t"><LineStyle><color>ff2f35e8</color><width>4</width></LineStyle></Style>\n${body}</Document></kml>`, 'application/vnd.google-earth.kml+xml');
+};
+$('bRestore').onclick = async () => {
+  if (!('showOpenFilePicker' in window)) { $('fileIn').click(); return; }
+  try {
+    const dir = await DB.getSetting('backupDir').catch(() => null);
+    const [fh] = await window.showOpenFilePicker({ startIn: dir || 'desktop', types: [{ description: '여행 기록 백업', accept: { 'application/json': ['.json'] } }] });
+    restoreFrom(await fh.getFile());
+  } catch (err) { if (err.name !== 'AbortError') $('fileIn').click(); }
+};
+$('fileIn').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) restoreFrom(f); };
+async function restoreFrom(f) {
+  try {
+    const data = JSON.parse(await f.text()), inc = Array.isArray(data) ? data : (data.points || []);
+    if (!Array.isArray(inc) || !inc.every(p => Array.isArray(p) && p.length >= 4)) throw new Error('형식이 맞지 않습니다');
+    // 이미 있는 기록(같은 위치·같은 시각)은 빼고 새 기록만 합침 → PC·핸드폰을 오가며 여러 번 불러와도 겹치지 않음
+    const have = new Set(pts.map(p => p[0] + ',' + p[1] + ',' + p[2]));
+    const fresh = inc.filter(p => !have.has(+p[0] + ',' + +p[1] + ',' + +p[2]));
+    const inRoutes = Array.isArray(data.routes) ? data.routes.filter(r => r && r.id && !routes.some(x => x.id === r.id && x.updated >= r.updated)) : [];
+    const inShots = Array.isArray(data.shots) ? data.shots.filter(s => s && !shots.some(x => x.file === s.file && x.when === s.when)) : [];
+    if (!fresh.length && !inRoutes.length && !inShots.length) { toast('백업에 새로운 내용이 없습니다 (이미 모두 들어 있음)'); return; }
+    if (!confirm(`새 기록 ${fresh.length.toLocaleString()}개 지점, 노선 ${inRoutes.length}개, 캡처 표시 ${inShots.length}개를 합칠까요?`)) return;
+    if (fresh.length) {
+      const maxSeg = pts.reduce((m, p) => Math.max(m, p[3]), 0);
+      const merged = pts.concat(fresh.map(p => [+p[0], +p[1], +p[2], +p[3] + maxSeg])).sort((a, b) => a[2] - b[2] || a[3] - b[3]);
+      await replaceAll(merged); await loadData(); drawAllTrails(); updateStats();
+    }
+    if (inRoutes.length) { routes = routes.filter(x => !inRoutes.some(r => r.id === x.id)).concat(inRoutes); await saveRoutes(); }
+    if (inShots.length) { shots = shots.concat(inShots); await DB.setSetting('shots', shots).catch(() => {}); inShots.forEach(addShotMarker); }
+    toast('백업을 합쳤습니다.');
+  } catch (err) { alert('백업 파일을 읽지 못했습니다: ' + err.message); }
+}
+$('bKey').onclick = () => { stopDrive(); showSetup(); };
+$('bClear').onclick = async () => {
+  if (!pts.length) return;
+  if (!confirm('모든 여행 기록을 지울까요?\n먼저 [백업 파일로 저장]을 해 두는 것을 권합니다. 지운 기록은 되돌릴 수 없습니다.')) return;
+  await replaceAll([]); await loadData(); drawAllTrails(); updateStats();
+};
+</script>
+</body>
+</html>

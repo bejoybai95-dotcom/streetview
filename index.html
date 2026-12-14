@@ -72,6 +72,22 @@
   #rList div span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #rList button { padding: 4px 8px; font-size: 12px; }
 
+  /* 지도 위 버튼 (전체화면 안에서도 보임) */
+  .mapCtl { margin: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .mapBtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: #fff; color: #333; box-shadow: 0 1px 4px rgba(0,0,0,.3);
+            font-size: 18px; line-height: 40px; padding: 0; cursor: pointer; }
+  .mapBtn.on { background: #1a73e8; color: #fff; }
+  .mapBtn.busy { animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .45; } }
+  #toast.fs { position: absolute; left: 50% !important; top: auto !important; bottom: 32px !important; max-width: calc(100% - 24px) !important; z-index: 2147483000; }
+
+  /* 스트리트뷰 위 안내 */
+  #hud { position: absolute; top: 12px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; pointer-events: none; }
+  .chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: rgba(20,22,30,.78); box-shadow: 0 2px 8px rgba(0,0,0,.3); white-space: nowrap; }
+  #chipVisit.new { background: rgba(22,128,61,.9); }
+  #chipVisit.old { background: rgba(214,104,0,.95); }
+  #toast { position: absolute; bottom: 40px; left: calc((100% - var(--side)) / 2); width: max-content; max-width: calc(100% - var(--side) - 24px); transform: translateX(-50%); z-index: 5; display: none; text-align: center; }
+  #toast .chip { background: rgba(180,35,24,.92); font-size: 14px; padding: 9px 16px; white-space: normal; display: inline-block; }
   /* 핸드폰·세로 화면: 위 스트리트뷰 / 아래 지도 */
   @media (max-width: 899px), (orientation: portrait) {
     #pano { right: 0; bottom: auto; height: var(--top); }
@@ -90,13 +106,6 @@
     #searchIn, .route input[type=text], .country input { font-size: 16px; }
   }
 
-  /* 스트리트뷰 위 안내 */
-  #hud { position: absolute; top: 12px; left: calc((100% - var(--side)) / 2); transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; pointer-events: none; }
-  .chip { padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: rgba(20,22,30,.78); box-shadow: 0 2px 8px rgba(0,0,0,.3); white-space: nowrap; }
-  #chipVisit.new { background: rgba(22,128,61,.9); }
-  #chipVisit.old { background: rgba(214,104,0,.95); }
-  #toast { position: absolute; bottom: 40px; left: calc((100% - var(--side)) / 2); max-width: calc(100% - var(--side) - 24px); transform: translateX(-50%); z-index: 5; display: none; }
-  #toast .chip { background: rgba(180,35,24,.92); font-size: 14px; padding: 9px 16px; white-space: normal; display: inline-block; }
 </style>
 </head>
 <body>
@@ -357,7 +366,7 @@ window.initApp = async function () {
 
   map = new google.maps.Map($('map'), {
     center: start, zoom: 17, mapTypeControl: true, streetViewControl: true,
-    fullscreenControl: false, clickableIcons: false, gestureHandling: 'greedy'
+    fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy'
   });
   pano = new google.maps.StreetViewPanorama($('pano'), {
     position: start, pov: startPov, zoom: 0,
@@ -369,7 +378,7 @@ window.initApp = async function () {
   coverage = new google.maps.StreetViewCoverageLayer();
 
   posMarker = new google.maps.Marker({ map, clickable: false, zIndex: 999,
-    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
+    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#f29900', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
 
   drawAllTrails();
   updateStats();
@@ -386,6 +395,7 @@ window.initApp = async function () {
     teleport = true; pano.setPosition(e.latLng);
   });
   initRoutes();
+  initMapControls();
   map.addListener('dragstart', () => { $('oFollow').checked = false; });
   $('oCover').onchange = () => coverage.setMap($('oCover').checked ? map : null);
   $('oFollow').onchange = () => { if ($('oFollow').checked && pano.getPosition()) map.panTo(pano.getPosition()); };
@@ -810,6 +820,7 @@ async function initRoutes() {
 $('routeBox').addEventListener('toggle', () => lsSet('svt_routeOpen', $('routeBox').open ? '1' : '0'));
 function setDrawing(on) {
   drawing = on;
+  if (mapCtl) mapCtl.bD.classList.toggle('on', on);
   $('bDraw').classList.toggle('on', on);
   $('bDraw').textContent = on ? '✅ 그리기 끝' : '✏️ 그리기';
   if (map) map.setOptions({ draggableCursor: on ? 'crosshair' : null });
@@ -933,6 +944,70 @@ function setRouteFollow(on) {
   }
 }
 $('bRFollow').onclick = () => setRouteFollow(!rf);
+
+// ---------- 지도 위 버튼: 내 현재 위치 · 그리기 · 되돌리기 ----------
+// 구글 지도 자체 전체화면 버튼(오른쪽 위 네모)과 함께 씀. 이 버튼들은 지도 안에 있어서 전체화면에서도 보임.
+// 내 위치: 브라우저 위치 기능(navigator.geolocation, https 주소에서 동작). 무료(구글 요금과 무관).
+let mapCtl = null, meMarker = null, meCircle = null, meWatch = null, meLast = null, meAcc = 0, wantCenter = false;
+function mkBtn(txt, title, fn) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'mapBtn'; b.textContent = txt; b.title = title; b.setAttribute('aria-label', title);
+  b.addEventListener('click', fn); return b;
+}
+function initMapControls() {
+  const box = document.createElement('div'); box.className = 'mapCtl';
+  const bMe = mkBtn('📍', '내 현재 위치로', locateMe);
+  const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
+  const bU = mkBtn('↶', '노선 마지막 점 지우기', () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); });
+  box.append(bMe, bD, bU);
+  mapCtl = { bMe, bD, bU };
+  map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);
+}
+function locateMe() {
+  if (!navigator.geolocation) { toast('이 기기·브라우저에서는 현재 위치를 알 수 없습니다'); return; }
+  $('oFollow').checked = false;      // 지도가 스트리트뷰를 따라가지 않게
+  wantCenter = true;
+  if (meLast) { map.panTo(meLast); if (map.getZoom() < 16) map.setZoom(17); }
+  if (meWatch == null) {
+    mapCtl.bMe.classList.add('busy');
+    toast('📍 현재 위치를 찾는 중…');
+    meWatch = navigator.geolocation.watchPosition(onPos, err => {
+      mapCtl.bMe.classList.remove('busy');
+      navigator.geolocation.clearWatch(meWatch); meWatch = null;
+      toast(err.code === 1
+        ? '위치 권한이 꺼져 있습니다. 주소창 왼쪽 아이콘(사이트 설정) → 위치 → 허용으로 바꾼 뒤 다시 눌러 주세요.'
+        : '현재 위치를 찾지 못했습니다. 휴대폰의 위치(GPS)가 켜져 있는지 확인하고 다시 눌러 주세요.');
+    }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+  }
+}
+function onPos(p) {
+  const ll = { lat: p.coords.latitude, lng: p.coords.longitude };
+  meLast = ll; meAcc = Math.round(p.coords.accuracy || 0);
+  mapCtl.bMe.classList.remove('busy'); mapCtl.bMe.classList.add('on');
+  if (!meMarker) {
+    meMarker = new google.maps.Marker({ map, position: ll, zIndex: 1000, title: '내 현재 위치',
+      icon: { path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#1a73e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3 } });
+    meCircle = new google.maps.Circle({ map, center: ll, radius: meAcc, strokeOpacity: 0, fillColor: '#1a73e8', fillOpacity: 0.12, clickable: false, zIndex: 5 });
+    meMarker.addListener('click', () => {
+      if (!infoWin) infoWin = new google.maps.InfoWindow();
+      const box = document.createElement('div'); box.style.cssText = 'font:13px/1.6 sans-serif';
+      box.innerHTML = `<b>📍 내 현재 위치</b><br><small>${meLast.lat.toFixed(6)}, ${meLast.lng.toFixed(6)} · 오차 약 ${meAcc}m</small><br>`;
+      const sv = document.createElement('a'); sv.href = '#'; sv.textContent = '여기서 스트리트뷰 보기';
+      sv.onclick = ev => { ev.preventDefault(); infoWin.close(); teleport = true; pano.setPosition(meLast); };
+      const add = document.createElement('a'); add.href = '#'; add.textContent = '노선에 이 점 추가'; add.style.marginLeft = '10px';
+      add.onclick = ev => { ev.preventDefault(); infoWin.close(); routeLine.getPath().push(new google.maps.LatLng(meLast.lat, meLast.lng)); $('routeBox').open = true; };
+      box.append(sv, add);
+      infoWin.setContent(box); infoWin.open({ map, anchor: meMarker });
+    });
+  } else { meMarker.setPosition(ll); meCircle.setCenter(ll); meCircle.setRadius(meAcc); }
+  if (wantCenter) { wantCenter = false; map.panTo(ll); if (map.getZoom() < 16) map.setZoom(17); toast(`📍 현재 위치 (오차 약 ${meAcc}m) — 파란 점을 누르면 메뉴`); }
+}
+// 지도·스트리트뷰를 전체화면으로 보면 안내 문구도 그 안에 보이게 옮김
+document.addEventListener('fullscreenchange', () => {
+  const fe = document.fullscreenElement, t = $('toast');
+  if (fe && fe !== document.documentElement && fe !== document.body) { fe.appendChild(t); t.classList.add('fs'); }
+  else { $('app').appendChild(t); t.classList.remove('fs'); }
+});
 
 // ---------- 검색 ----------
 // 좌표(예: 34.163025, 131.450094 / [34.16, 131.45])는 바로 이동(무료).

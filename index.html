@@ -41,9 +41,9 @@
   body.resizing #pano, body.resizing #map { pointer-events: none; }
   #panel { flex: 0 0 auto; max-height: 48%; overflow-y: auto; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
 
-  .drive { display: flex; gap: 6px; align-items: stretch; margin-bottom: 8px; }
+  .drive { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; margin-bottom: 8px; }
   .drive button { border: 1px solid #c9d0db; background: #fff; border-radius: 8px; padding: 8px 10px; }
-  #bDrive { flex: 1; font-weight: 700; background: var(--blue); color: #fff; border-color: var(--blue); }
+  #bDrive { flex: 1 1 130px; white-space: nowrap; font-weight: 700; background: var(--blue); color: #fff; border-color: var(--blue); }
   #bDrive.on { background: #c4320a; border-color: #c4320a; }
   #speed { min-width: 64px; text-align: center; align-self: center; font-variant-numeric: tabular-nums; font-weight: 700; }
   .opts label { display: block; margin: 3px 0; }
@@ -77,6 +77,11 @@
   .mapBtn { width: 40px; height: 40px; border: 0; border-radius: 4px; background: #fff; color: #333; box-shadow: 0 1px 4px rgba(0,0,0,.3);
             font-size: 18px; line-height: 40px; padding: 0; cursor: pointer; }
   .mapBtn.on { background: #1a73e8; color: #fff; }
+  .mapCtl.row { flex-direction: row; margin-bottom: 26px; }
+  #mapCross { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; pointer-events: none; z-index: 3; opacity: .75; }
+  #mapCross::before, #mapCross::after { content: ''; position: absolute; background: #c5221f; box-shadow: 0 0 2px #fff; }
+  #mapCross::before { left: 12px; top: 0; width: 2px; height: 26px; }
+  #mapCross::after { top: 12px; left: 0; height: 2px; width: 26px; }
   .mapBtn.busy { animation: blink 1s infinite; }
   @keyframes blink { 50% { opacity: .45; } }
   #toast.fs { position: absolute; left: 50% !important; top: auto !important; bottom: 32px !important; max-width: calc(100% - 24px) !important; z-index: 2147483000; }
@@ -88,18 +93,19 @@
   #chipVisit.old { background: rgba(214,104,0,.95); }
   #toast { position: absolute; bottom: 40px; left: calc((100% - var(--side)) / 2); width: max-content; max-width: calc(100% - var(--side) - 24px); transform: translateX(-50%); z-index: 5; display: none; text-align: center; }
   #toast .chip { background: rgba(180,35,24,.92); font-size: 14px; padding: 9px 16px; white-space: normal; display: inline-block; }
-  /* 핸드폰·세로 화면: 위 스트리트뷰 / 아래 지도 */
-  @media (max-width: 899px), (orientation: portrait) {
-    #pano { right: 0; bottom: auto; height: var(--top); }
-    #side { top: var(--top); left: 0; width: auto; border-left: 0; border-top: 2px solid #000; }
-    #splitter { left: 0; right: 0; top: calc(var(--top) - 9px); bottom: auto; width: auto; height: 18px; cursor: row-resize; }
-    #splitter::after { top: 6px; left: 50%; width: 64px; height: 6px; margin: 0 0 0 -32px; }
-    body.resizing, body.resizing * { cursor: row-resize !important; }
-    #hud { left: 50%; top: 8px; }
-    #toast { left: 50%; max-width: calc(100% - 24px); bottom: auto; top: calc(var(--top) - 64px); }
-    #map { min-height: 160px; }
-    #panel { max-height: 52%; padding: 10px 12px 14px; }
-  }
+  /* 위아래 배치(body.stack): 핸드폰·세로 화면이면 자동, ⇅/⇆ 버튼으로 바꿀 수 있음 */
+  body.stack #pano { right: 0; bottom: auto; height: var(--top); }
+  body.stack #side { top: var(--top); left: 0; width: auto; border-left: 0; border-top: 2px solid #000; }
+  body.stack #splitter { left: 0; right: 0; top: calc(var(--top) - 9px); bottom: auto; width: auto; height: 18px; cursor: row-resize; }
+  body.stack #splitter::after { top: 6px; left: 50%; width: 64px; height: 6px; margin: 0 0 0 -32px; }
+  body.stack.resizing, body.stack.resizing * { cursor: row-resize !important; }
+  body.stack #hud { left: 50%; top: 8px; }
+  body.stack #toast { left: 50%; max-width: calc(100% - 24px); bottom: auto; top: calc(var(--top) - 64px); }
+  body.stack #map { min-height: 160px; }
+  body.stack #panel { max-height: 42%; padding: 10px 12px 14px; }
+  body.stack .mapBtn { width: 36px; height: 36px; line-height: 36px; font-size: 16px; }
+  body.stack .mapCtl { margin: 6px; gap: 5px; }
+  body.stack .mapCtl.row { margin-bottom: 24px; }
   @media (pointer: coarse) {
     .keys.kb { display: none; }
     .drive button, .route button, .tools button { min-height: 42px; }
@@ -164,6 +170,7 @@
         <span id="speed">1.0초</span>
         <button id="bFast" title="빠르게 (Home)">🐇</button>
         <button id="bShot" title="지금 화면 캡처 (C)">📷</button>
+        <button id="bLayout" title="스트리트뷰·지도 배치 바꾸기">⇆</button>
       </div>
       <div class="country"><label for="countryIn">🏳️ 국가명</label>
         <input id="countryIn" placeholder="예: 일본 (캡처 파일 이름 맨 앞에 붙음)" maxlength="30" autocomplete="off"></div>
@@ -734,11 +741,12 @@ async function writeAlbum(dir) {
 // ---------- 스트리트뷰 / 지도 경계 끌기 ----------
 // 넓은 화면: 좌우(--side = 지도 쪽 폭) / 핸드폰·세로 화면: 위아래(--top = 스트리트뷰 높이)
 const SIDE_DEFAULT = 380, TOP_DEFAULT = 0.42;
-const stacked = matchMedia('(max-width: 899px), (orientation: portrait)');
+const autoStack = matchMedia('(max-width: 899px), (orientation: portrait)');
+const isStack = () => document.body.classList.contains('stack');
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 function setSide(px) {
-  const w = Math.max(260, Math.min(window.innerWidth - 300, Math.round(px)));
+  const w = Math.max(160, Math.min(window.innerWidth - 140, Math.round(px)));
   document.documentElement.style.setProperty('--side', w + 'px');
   return w;
 }
@@ -747,11 +755,24 @@ function setTop(px) {
   document.documentElement.style.setProperty('--top', h + 'px');
   return h;
 }
+const sideDefault = () => window.innerWidth >= 900 ? SIDE_DEFAULT : Math.round(window.innerWidth * 0.5);
 const applySizes = () => {
-  setSide(parseInt(lsGet('svt_side')) || SIDE_DEFAULT);
+  setSide(parseInt(lsGet(window.innerWidth >= 900 ? 'svt_side' : 'svt_side_narrow')) || sideDefault());
   setTop((parseFloat(lsGet('svt_topr')) || TOP_DEFAULT) * window.innerHeight);
 };
-applySizes();
+// 배치: 'auto'(화면에 따라) / 'stack'(위아래) / 'side'(좌우) — localStorage svt_layout
+function applyLayout() {
+  const m = lsGet('svt_layout') || 'auto';
+  const st = m === 'stack' || (m === 'auto' && autoStack.matches);
+  document.body.classList.toggle('stack', st);
+  $('bLayout').textContent = st ? '⇆' : '⇅';
+  $('bLayout').title = st ? '좌우 배치로 바꾸기' : '위아래 배치로 바꾸기';
+  applySizes();
+  if (window.google && map) setTimeout(() => { google.maps.event.trigger(map, 'resize'); google.maps.event.trigger(pano, 'resize'); }, 60);
+}
+autoStack.addEventListener('change', applyLayout);
+$('bLayout').onclick = () => { lsSet('svt_layout', isStack() ? 'side' : 'stack'); applyLayout(); toast(isStack() ? '⇅ 위아래 배치' : '⇆ 좌우 배치'); };
+applyLayout();
 (() => {
   const sp = $('splitter');
   sp.addEventListener('pointerdown', e => {
@@ -760,18 +781,18 @@ applySizes();
   });
   sp.addEventListener('pointermove', e => {
     if (!sp.classList.contains('drag')) return;
-    if (stacked.matches) setTop(e.clientY); else setSide(window.innerWidth - e.clientX);
+    if (isStack()) setTop(e.clientY); else setSide(window.innerWidth - e.clientX);
   });
   const end = e => {
     if (!sp.classList.contains('drag')) return;
     sp.classList.remove('drag'); document.body.classList.remove('resizing');
     const cs = getComputedStyle(document.documentElement);
-    if (stacked.matches) lsSet('svt_topr', (parseInt(cs.getPropertyValue('--top')) / window.innerHeight).toFixed(3));
-    else lsSet('svt_side', parseInt(cs.getPropertyValue('--side')));
+    if (isStack()) lsSet('svt_topr', (parseInt(cs.getPropertyValue('--top')) / window.innerHeight).toFixed(3));
+    else lsSet(window.innerWidth >= 900 ? 'svt_side' : 'svt_side_narrow', parseInt(cs.getPropertyValue('--side')));
   };
   sp.addEventListener('pointerup', end); sp.addEventListener('pointercancel', end);
   sp.addEventListener('dblclick', () => {
-    if (stacked.matches) { lsSet('svt_topr', TOP_DEFAULT); } else { lsSet('svt_side', SIDE_DEFAULT); }
+    if (isStack()) { lsSet('svt_topr', TOP_DEFAULT); } else { lsSet(window.innerWidth >= 900 ? 'svt_side' : 'svt_side_narrow', sideDefault()); }
     applySizes();
   });
   window.addEventListener('resize', applySizes);
@@ -957,11 +978,33 @@ function mkBtn(txt, title, fn) {
 function initMapControls() {
   const box = document.createElement('div'); box.className = 'mapCtl';
   const bMe = mkBtn('📍', '내 현재 위치로', locateMe);
+  const bSv = mkBtn('🎯', '지도를 스트리트뷰 위치로', mapToPano);
+  const bGo = mkBtn('🚶', '지도 가운데(+)로 스트리트뷰 이동', panoToMap);
+  box.append(bMe, bSv, bGo);
+  const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
   const bU = mkBtn('↶', '노선 마지막 점 지우기', () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); });
-  box.append(bMe, bD, bU);
-  mapCtl = { bMe, bD, bU };
+  box2.append(bD, bU);
+  mapCtl = { bMe, bSv, bGo, bD, bU };
   map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);
+  map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
+  const cross = document.createElement('div'); cross.id = 'mapCross'; map.getDiv().appendChild(cross);   // 지도 가운데 + 표시
+}
+// 🎯 지도를 지금 스트리트뷰 위치로 (그리고 다시 따라가기)
+function mapToPano() {
+  const p = pano.getPosition(); if (!p) return;
+  $('oFollow').checked = true;
+  map.panTo(p); if (map.getZoom() < 16) map.setZoom(17);
+  toast('🎯 지도를 스트리트뷰 위치로 옮겼습니다');
+}
+// 🚶 지도 가운데(+) 근처의 가장 가까운 스트리트뷰로 이동 (100m 안 → 없으면 1km 안)
+function panoToMap() {
+  const c = map.getCenter(); if (!c) return;
+  const sv = new google.maps.StreetViewService();
+  const ask = r => sv.getPanorama({ location: c, radius: r, preference: google.maps.StreetViewPreference.NEAREST, sources: [google.maps.StreetViewSource.OUTDOOR] });
+  ask(100).catch(() => ask(1000))
+    .then(({ data }) => { teleport = true; pano.setPano(data.location.pano); $('oFollow').checked = true; toast('🚶 지도 가운데(+)에서 가장 가까운 스트리트뷰로 이동했습니다'); })
+    .catch(() => toast('지도 가운데(+) 1km 안에 스트리트뷰가 없습니다. 파란 선이 있는 길로 지도를 옮겨 보세요.'));
 }
 function locateMe() {
   if (!navigator.geolocation) { toast('이 기기·브라우저에서는 현재 위치를 알 수 없습니다'); return; }

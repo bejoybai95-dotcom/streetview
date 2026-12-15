@@ -175,7 +175,7 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button></div>
+  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
@@ -1221,6 +1221,20 @@ document.addEventListener('fullscreenchange', () => {
   const fe = document.fullscreenElement, t = $('toast');
   if (fe && fe !== document.documentElement && fe !== document.body) { fe.appendChild(t); t.classList.add('fs'); }
   else { $('app').appendChild(t); t.classList.remove('fs'); }
+});
+
+// ⤢ 앱 전체 꽉 찬 화면: 로드뷰·지도를 함께 보면서 주소창·탭까지 숨김(폰에서 특히). 로드뷰만/지도만 최대화는 따로 그대로.
+function toggleAppFs() {
+  const de = document.documentElement;
+  if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+  if (!de.requestFullscreen) { toast('이 브라우저는 꽉 찬 화면을 지원하지 않습니다'); return; }
+  de.requestFullscreen({ navigationUI: 'hide' }).catch(() => toast('꽉 찬 화면을 열지 못했습니다'));
+}
+$('bAllFs').onclick = toggleAppFs;
+document.addEventListener('fullscreenchange', () => {
+  const on = document.fullscreenElement === document.documentElement;
+  $('bAllFs').textContent = on ? '⤡' : '⤢'; $('bAllFs').classList.toggle('on', on);
+  $('bAllFs').title = on ? '꽉 찬 화면 끝내기' : '앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)';
 });
 
 // ---------- 검색 ----------

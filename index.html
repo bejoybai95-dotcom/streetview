@@ -218,7 +218,7 @@
 <div id="app">
   <div id="pano"></div>
   <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
-  <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동합니다</small></div>
+  <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
@@ -528,14 +528,42 @@ function dockMap(closedByUser) {
   if (document.body.classList.contains('noSide')) { document.body.classList.remove('noSide'); toast('🗺 지도를 다시 붙였습니다'); }
   if (map && pano && pano.getPosition()) map.panTo(pano.getPosition());
 }
+// 본 창의 지도 작업 상태(파란 노선·그리기, 보라색 선, GPX 편집 도형)를 지도 창에 보냄 → 지도 창에서 그대로 보고 고침
+let fstT = 0;
+function fstate() {
+  if (!FCH || fstT) return;
+  fstT = setTimeout(() => {
+    fstT = 0;
+    fsend({ t: 'mstate', route: { pts: routeLine ? routePts() : [], drawing },
+      view: viewSegs.map(g => ({ name: g.name, pts: g.pts })),
+      ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null });
+  }, 60);
+}
 function floatMainInit() {   // 본 창: 지도 창의 요청 받기
   $('bDock').onclick = () => dockMap(false);
+  // 상태가 바뀌는 곳마다 지도 창에 알림, 지도를 맞출 때는 지도 창도 같이 맞춤
+  const wrap = (f, after) => function (...a) { const r = f.apply(this, a); after(...a); return r; };
+  routeChanged = wrap(routeChanged, fstate); setDrawing = wrap(setDrawing, fstate); setViewSegs = wrap(setViewSegs, fstate); geList = wrap(geList, fstate);
+  const fitTo = list => { if (list.length) fsend({ t: 'fit', pts: list }); };
+  fitRoute = wrap(fitRoute, () => fitTo(routePts()));
+  fitViewSegs = wrap(fitViewSegs, () => fitTo([].concat(...viewSegs.map(g => g.pts))));
+  geFit = wrap(geFit, idx => fitTo([].concat(...idx.map(i => GE.shapes[i] && !GE.shapes[i].del ? GE.shapes[i].pts : []))));
   $('bMenu').onclick = () => { const on = document.body.classList.toggle('menuOpen'); $('bMenu').classList.toggle('on', on); $('bMenu').textContent = on ? '✕' : '☰'; };
   if (!FCH) return;
   FCH.onmessage = ({ data: m }) => {
     if (!m || !pano) return;
-    if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); if (!floatWin) document.body.classList.add('noSide'); }
+    if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); fstate(); if (!floatWin) document.body.classList.add('noSide'); }
     else if (m.t === 'go') { teleport = true; pano.setPosition({ lat: m.lat, lng: m.lng }); }
+    else if (m.t === 'rAdd') routeLine.getPath().push(new google.maps.LatLng(m.lat, m.lng));
+    else if (m.t === 'rPath') setRoutePath(m.pts);
+    else if (m.t === 'rUndo') $('bUndo').click();
+    else if (m.t === 'draw') setDrawing(m.on);
+    else if (m.t === 'clearMap') { doClearMap(); }
+    else if (m.t === 'segImport') importViewSeg(m.i);
+    else if (m.t === 'segDel') { setViewSegs(viewSegs.filter((x, k) => k !== m.i)); toast('보라색 선을 지웠습니다'); }
+    else if (m.t === 'geSel') geSelect(m.i);
+    else if (m.t === 'geSet' && GE.shapes[m.si]) { GE.shapes[m.si].pts = m.pts; geCommit(); GE_draw(); }
+    else if (m.t === 'geUndo') geUndo();
     else if (m.t === 'goShot' && shots[m.i]) goShot(shots[m.i]);
     else if (m.t === 'bye') { if (!floatWin || floatWin.closed) dockMap(true); }
   };
@@ -565,13 +593,53 @@ async function initFloat() {
       if (sh.memo) fm.push(memoLabel(sh.lat, sh.lng, sh.memo, go));
     });
   };
-  const drawRoute = async () => {
-    const d = await DB.getSetting('routeDraft').catch(() => null);
+  // 본 창의 지도 작업을 여기서 그대로: 파란 노선 그리기·고치기, 보라색 선 고르기·지우기, GPX 편집 도형 고치기
+  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [];
+  const LLs = a => a.map(p => ({ lat: p[0], lng: p[1] }));
+  const render = () => {
     if (rl) rl.setMap(null);
-    rl = d && d.pts && d.pts.length > 1 ? new google.maps.Polyline({ map, path: d.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: '#1a73e8', strokeOpacity: 0.85, strokeWeight: 5, clickable: false, zIndex: 12 }) : null;
+    const dr = st.route.drawing;
+    rl = new google.maps.Polyline({ map, path: LLs(st.route.pts), editable: dr, clickable: dr, strokeColor: '#1a73e8', strokeOpacity: 0.95, strokeWeight: 6, zIndex: 20 });
+    if (dr) {
+      const pa = rl.getPath(), sync = () => fsend({ t: 'rPath', pts: pa.getArray().map(q => [q.lat(), q.lng()]) });
+      ['insert_at', 'remove_at', 'set_at'].forEach(e => pa.addListener(e, sync));
+      rl.addListener('rightclick', e => { if (e.vertex != null) pa.removeAt(e.vertex); });
+    }
+    fview.forEach(l => l.setMap(null));
+    fview = st.view.map((g, i) => {
+      const pl = new google.maps.Polyline({ map, path: LLs(g.pts), strokeColor: '#8e44ad', strokeOpacity: 0.85, strokeWeight: 5, zIndex: 15, clickable: true });
+      pl.addListener('click', () => {
+        if (confirm(`'${g.name}' 노선을 편집·따라가기 칸으로 가져올까요?\n(지금 그리던 노선은 이 노선으로 바뀝니다)\n\n취소를 누르면 이 선만 지울지 묻습니다.`)) fsend({ t: 'segImport', i });
+        else if (confirm(`'${g.name}' 보라색 선만 지도에서 지울까요?`)) fsend({ t: 'segDel', i });
+      });
+      return pl;
+    });
+    fge.forEach(o => o.setMap(null)); fge = [];
+    if (st.ge) st.ge.shapes.forEach((sh, i) => {
+      if (sh.del || !sh.pts.length) return;
+      const sel = i === st.ge.sel, col = sel ? '#e8590c' : '#2b8a3e';
+      const o = { map, path: LLs(sh.pts), strokeColor: col, strokeWeight: sel ? 4 : 3, strokeOpacity: 0.95, zIndex: sel ? 31 : 30, editable: sel, clickable: true };
+      const shp = sh.closed ? new google.maps.Polygon({ ...o, fillColor: col, fillOpacity: sel ? 0.15 : 0.08 }) : new google.maps.Polyline(o);
+      fge.push(shp);
+      if (!sel) { shp.addListener('click', () => fsend({ t: 'geSel', i })); return; }
+      const pa = shp.getPath(), sync = () => fsend({ t: 'geSet', si: i, pts: pa.getArray().map(q => [q.lat(), q.lng()]) });
+      ['insert_at', 'set_at', 'remove_at'].forEach(e => pa.addListener(e, sync));
+      const delV = e => { if (e.vertex == null) return; if (pa.getLength() <= (sh.closed ? 3 : 2)) { alert('점이 더 적어질 수는 없습니다'); return; } pa.removeAt(e.vertex); };
+      shp.addListener('click', delV); shp.addListener('rightclick', delV);
+    });
+    bD.classList.toggle('on', dr); map.setOptions({ draggableCursor: dr ? 'crosshair' : null });
   };
-  drawShots(); drawRoute();
-  map.addListener('click', e => fsend({ t: 'go', lat: e.latLng.lat(), lng: e.latLng.lng() }));
+  const box2 = document.createElement('div'); box2.className = 'mapCtl row';
+  const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => fsend({ t: 'draw', on: !st.route.drawing }));
+  const bU = mkBtn('↶', '되돌리기 (GPX 편집 중이면 편집 되돌리기)', () => fsend({ t: st.ge ? 'geUndo' : 'rUndo' }));
+  const bX = mkBtn('🗑', '지도에 보이는 노선 지우기', () => {
+    const blue = st.route.pts.length, purple = st.view.length;
+    if (!blue && !purple) { alert('지도에 지울 노선이 없습니다'); return; }
+    if (confirm(`지도에 보이는 노선을 지울까요?\n${blue ? '· 파란 노선 (지금 편집 중)\n' : ''}${purple ? `· 보라색 노선 ${purple}개\n` : ''}\n💾 저장한 노선 목록과 GPX 파일은 지워지지 않습니다.`)) fsend({ t: 'clearMap' });
+  });
+  box2.append(bD, bU, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
+  drawShots(); render();
+  map.addListener('click', e => fsend(st.route.drawing ? { t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() } : { t: 'go', lat: e.latLng.lat(), lng: e.latLng.lng() }));
   map.addListener('dragstart', () => { $('fFollow').checked = false; });
   $('fFollow').onchange = () => { if ($('fFollow').checked && posMarker.getPosition()) map.panTo(posMarker.getPosition()); };
   FCH.onmessage = ({ data: m }) => {
@@ -579,7 +647,9 @@ async function initFloat() {
     if (m.t === 'pos') { const ll = { lat: m.lat, lng: m.lng }; posMarker.setPosition(ll); const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); if ($('fFollow').checked) map.panTo(ll); }
     else if (m.t === 'h') { const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); }
     else if (m.t === 'pt') { pts.push(m.p); addToTrail(m.p); }
-    else if (m.t === 'set') { if (m.k === 'shots') drawShots(); else drawRoute(); }
+    else if (m.t === 'set') { if (m.k === 'shots') drawShots(); }
+    else if (m.t === 'mstate') { st = m; render(); }
+    else if (m.t === 'fit') { const b = new google.maps.LatLngBounds(); m.pts.forEach(p => b.extend({ lat: p[0], lng: p[1] })); map.fitBounds(b); $('fFollow').checked = false; }
   };
   addEventListener('pagehide', () => fsend({ t: 'bye' }));
   fsend({ t: 'hello' });
@@ -1315,6 +1385,10 @@ function clearMapRoutes() {
   if (!blue && !purple) { toast('지도에 지울 노선이 없습니다'); return; }
   const what = [blue ? '· 파란 노선 (지금 편집 중)' : '', purple ? `· 보라색 노선 ${purple}개 (불러온 것)` : ''].filter(Boolean).join('\n');
   if (!confirm(`지도에 보이는 노선을 지울까요?\n${what}\n\n💾 저장한 노선 목록과 GPX 파일은 지워지지 않습니다.`)) return;
+  doClearMap();
+}
+function doClearMap() {
+  const blue = routePts().length, purple = viewSegs.length;
   if (rf) setRouteFollow(false);
   if (blue) { curRoute = null; $('rName').value = ''; setRoutePath([]); }
   if (purple) setViewSegs([]);
@@ -1326,6 +1400,10 @@ function pickViewSeg(i) {
     if (confirm(`'${g.name}' 보라색 선만 지도에서 지울까요?`)) { setViewSegs(viewSegs.filter((x, k) => k !== i)); toast(`'${g.name}' 선을 지웠습니다`); }
     return;
   }
+  importViewSeg(i);
+}
+function importViewSeg(i) {
+  const g = viewSegs[i]; if (!g) return;
   curRoute = null; $('rName').value = cleanName(g.name); setRoutePath(g.pts); fitRoute(); $('routeBox').open = true;
   toast(`✏️ '${g.name}' 가져옴: ${g.pts.length}점 · ${fmtLen(pathLen(g.pts))}`);
 }

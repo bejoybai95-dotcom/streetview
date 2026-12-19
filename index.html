@@ -160,7 +160,15 @@
   body.noSide #side, body.noSide #splitter { display: none !important; }
   body.noSide #pano { right: 0 !important; bottom: 0 !important; height: auto !important; }
   body.noSide #panoBtns { right: 10px !important; }
-  #bDock { display: none; } body.noSide #bDock { display: block; }
+  #bDock, #bMenu { display: none; } body.noSide #bDock, body.noSide #bMenu { display: block; }
+  /* 지도를 띄운 동안: ☰로 메뉴(국가명·자동 전진·📷·GPX …)를 스트리트뷰 오른쪽에 서랍처럼 열고 닫기. 지도 칸은 빼고 */
+  body.noSide.menuOpen #side { display: flex !important; position: fixed !important; top: 0 !important; bottom: 0 !important; right: 0 !important; left: auto !important;
+    width: min(var(--side), 92vw) !important; height: auto !important; z-index: 30; box-shadow: -4px 0 16px rgba(0,0,0,.35); }
+  body.noSide.menuOpen #map, body.noSide.menuOpen #pGrip { display: none !important; }
+  body.noSide.menuOpen #panel { flex: 1 1 auto !important; height: auto !important; max-height: none !important; overflow-y: auto; display: block !important; }
+  body.noSide.menuOpen #panoBtns { right: calc(min(var(--side), 92vw) + 10px) !important; }
+  body.noSide #bMenu.on { background: #1a73e8; }
+  body.shooting.noSide #side { visibility: hidden; }
   body.float #pano, body.float #splitter, body.float #panoBtns, body.float #hud, body.float #searchBar, body.float #pGrip, body.float #panel, body.float #toast { display: none !important; }
   body.float #side { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; border: 0 !important; }
   body.float #map { flex: 1 1 auto !important; min-height: 0 !important; }
@@ -209,7 +217,7 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button></div>
+  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동합니다</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
@@ -509,18 +517,20 @@ function openFloat() {
   floatWin = window.open(location.pathname + '?float=map', 'svtFloatMap', `popup=yes,width=${w},height=${h}`);
   if (!floatWin) { toast('새 창이 막혔습니다 · 주소창 오른쪽의 팝업 차단 아이콘에서 "항상 허용"을 눌러 주세요'); return; }
   document.body.classList.add('noSide');
-  toast('🪟 지도를 새 창으로 띄웠습니다 · 그 창을 다른 모니터로 끌어다 놓으세요 (다시 붙이기: 🗺)');
+  toast('🪟 지도를 새 창으로 띄웠습니다 · 그 창을 다른 모니터로 끌어다 놓으세요 (메뉴: ☰ · 다시 붙이기: 🗺)');
   clearInterval(floatPoll); floatPoll = setInterval(() => { if (!floatWin || floatWin.closed) dockMap(true); }, 1500);
 }
 function dockMap(closedByUser) {
   clearInterval(floatPoll); floatPoll = 0;
   if (!closedByUser && floatWin && !floatWin.closed) floatWin.close();
   floatWin = null;
+  document.body.classList.remove('menuOpen'); $('bMenu').classList.remove('on'); $('bMenu').textContent = '☰';
   if (document.body.classList.contains('noSide')) { document.body.classList.remove('noSide'); toast('🗺 지도를 다시 붙였습니다'); }
   if (map && pano && pano.getPosition()) map.panTo(pano.getPosition());
 }
 function floatMainInit() {   // 본 창: 지도 창의 요청 받기
   $('bDock').onclick = () => dockMap(false);
+  $('bMenu').onclick = () => { const on = document.body.classList.toggle('menuOpen'); $('bMenu').classList.toggle('on', on); $('bMenu').textContent = on ? '✕' : '☰'; };
   if (!FCH) return;
   FCH.onmessage = ({ data: m }) => {
     if (!m || !pano) return;

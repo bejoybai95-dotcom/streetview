@@ -156,6 +156,18 @@
   body.phoneShot #psTap { display: block; position: fixed; inset: 0; z-index: 2147483002; }
   body.phoneShot #psHint { display: block; position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 2147483003; pointer-events: none;
     background: rgba(26,115,232,.95); color: #fff; padding: 10px 16px; border-radius: 22px; font: bold 14px sans-serif; white-space: nowrap; transition: opacity .4s; }
+  /* 🪟 지도 따로 띄우기: 본 창은 스트리트뷰만(noSide), 새 창(float)은 지도만 */
+  body.noSide #side, body.noSide #splitter { display: none !important; }
+  body.noSide #pano { right: 0 !important; bottom: 0 !important; height: auto !important; }
+  body.noSide #panoBtns { right: 10px !important; }
+  #bDock { display: none; } body.noSide #bDock { display: block; }
+  body.float #pano, body.float #splitter, body.float #panoBtns, body.float #hud, body.float #searchBar, body.float #pGrip, body.float #panel, body.float #toast { display: none !important; }
+  body.float #side { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; border: 0 !important; }
+  body.float #map { flex: 1 1 auto !important; min-height: 0 !important; }
+  #floatBar { display: none; }
+  body.float #floatBar { display: flex; position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 20; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center;
+    background: rgba(255,255,255,.95); border: 1px solid #c9d0db; border-radius: 20px; padding: 6px 14px; font: 13px sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  #floatBar label { display: flex; align-items: center; gap: 4px; cursor: pointer; } #floatBar small { color: #667085; }
 </style>
 </head>
 <body>
@@ -197,7 +209,8 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button></div>
+  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button></div>
+  <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동합니다</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
@@ -436,6 +449,7 @@ let teleport = true;   // 다음 위치 변화가 순간이동(지도 클릭·�
 let map, pano, coverage, posMarker, segLines = new Map(), interval = 1000, driveTimer = null, turnAnim = null, lastPanoId = null;
 
 window.initApp = async function () {
+  if (FLOAT) return initFloat();
   await loadData();
   const last = pts[pts.length - 1];
   const q = new URLSearchParams(location.search);
@@ -465,7 +479,8 @@ window.initApp = async function () {
   loadShots();
 
   pano.addListener('position_changed', onMove);
-  pano.addListener('pov_changed', () => { const ic = posMarker.getIcon(); ic.rotation = pano.getPov().heading; posMarker.setIcon(ic); });
+  pano.addListener('pov_changed', () => { const ic = posMarker.getIcon(); ic.rotation = pano.getPov().heading; posMarker.setIcon(ic); fsendH(); });
+  floatMainInit();
   pano.addListener('status_changed', () => {
     if (pano.getStatus() !== 'OK') toast('이 근처에는 스트리트뷰가 없습니다. 파란 선이 있는 길을 클릭해 보세요.');
   });
@@ -480,11 +495,92 @@ window.initApp = async function () {
   $('oFollow').onchange = () => { if ($('oFollow').checked && pano.getPosition()) map.panTo(pano.getPosition()); };
 };
 
+// ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
+const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
+const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
+const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
+let fhT = 0; const fsendH = () => { if (fhT) return; fhT = requestAnimationFrame(() => { fhT = 0; if (pano) fsend({ t: 'h', h: pano.getPov().heading }); }); };
+let floatWin = null, floatPoll = 0;
+{ const _ss = DB.setSetting.bind(DB); DB.setSetting = (k, v) => _ss(k, v).then(r => { if (k === 'shots' || k === 'routeDraft') fsend({ t: 'set', k }); return r; }); }
+function openFloat() {
+  if (!FCH) { toast('이 브라우저는 지도 따로 띄우기를 지원하지 않습니다 (크롬·엣지를 쓰세요)'); return; }
+  if (floatWin && !floatWin.closed) { floatWin.focus(); return; }
+  const w = Math.min(1100, Math.round(screen.availWidth * 0.6)), h = Math.min(900, Math.round(screen.availHeight * 0.85));
+  floatWin = window.open(location.pathname + '?float=map', 'svtFloatMap', `popup=yes,width=${w},height=${h}`);
+  if (!floatWin) { toast('새 창이 막혔습니다 · 주소창 오른쪽의 팝업 차단 아이콘에서 "항상 허용"을 눌러 주세요'); return; }
+  document.body.classList.add('noSide');
+  toast('🪟 지도를 새 창으로 띄웠습니다 · 그 창을 다른 모니터로 끌어다 놓으세요 (다시 붙이기: 🗺)');
+  clearInterval(floatPoll); floatPoll = setInterval(() => { if (!floatWin || floatWin.closed) dockMap(true); }, 1500);
+}
+function dockMap(closedByUser) {
+  clearInterval(floatPoll); floatPoll = 0;
+  if (!closedByUser && floatWin && !floatWin.closed) floatWin.close();
+  floatWin = null;
+  if (document.body.classList.contains('noSide')) { document.body.classList.remove('noSide'); toast('🗺 지도를 다시 붙였습니다'); }
+  if (map && pano && pano.getPosition()) map.panTo(pano.getPosition());
+}
+function floatMainInit() {   // 본 창: 지도 창의 요청 받기
+  $('bDock').onclick = () => dockMap(false);
+  if (!FCH) return;
+  FCH.onmessage = ({ data: m }) => {
+    if (!m || !pano) return;
+    if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); if (!floatWin) document.body.classList.add('noSide'); }
+    else if (m.t === 'go') { teleport = true; pano.setPosition({ lat: m.lat, lng: m.lng }); }
+    else if (m.t === 'goShot' && shots[m.i]) goShot(shots[m.i]);
+    else if (m.t === 'bye') { if (!floatWin || floatWin.closed) dockMap(true); }
+  };
+  addEventListener('pagehide', () => { if (floatWin && !floatWin.closed) floatWin.close(); });
+}
+// 지도 창(?float=map): 지도만 꽉 차게. 지나온 길·📷·노선을 그리고, 본 창의 위치를 따라감. 기록은 본 창만 함
+async function initFloat() {
+  document.body.classList.add('float'); document.title = '🗺 지도 창 · ' + document.title;
+  await loadData();
+  const last = pts[pts.length - 1];
+  map = new google.maps.Map($('map'), { center: last ? { lat: last[0], lng: last[1] } : START, zoom: 17, mapTypeControl: true, streetViewControl: false,
+    fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy' });
+  posMarker = new google.maps.Marker({ map, clickable: false, zIndex: 999,
+    icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#f29900', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
+  drawAllTrails();
+  coverage = new google.maps.StreetViewCoverageLayer();
+  $('fCover').onchange = () => coverage.setMap($('fCover').checked ? map : null);
+  let fm = [], rl = null;
+  const drawShots = async () => {
+    fm.forEach(m => m.setMap(null)); fm = [];
+    shots = (await DB.getSetting('shots').catch(() => null)) || [];
+    shots.forEach((sh, i) => {
+      const go = () => fsend({ t: 'goShot', i });
+      const m = new google.maps.Marker({ map, position: { lat: sh.lat, lng: sh.lng }, title: sh.memo || sh.when, label: { text: '📷', fontSize: '15px' }, zIndex: 900,
+        icon: { path: google.maps.SymbolPath.CIRCLE, scale: 11, fillColor: '#fff', fillOpacity: 0.95, strokeColor: '#1a73e8', strokeWeight: 2 } });
+      m.addListener('click', go); fm.push(m);
+      if (sh.memo) fm.push(memoLabel(sh.lat, sh.lng, sh.memo, go));
+    });
+  };
+  const drawRoute = async () => {
+    const d = await DB.getSetting('routeDraft').catch(() => null);
+    if (rl) rl.setMap(null);
+    rl = d && d.pts && d.pts.length > 1 ? new google.maps.Polyline({ map, path: d.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: '#1a73e8', strokeOpacity: 0.85, strokeWeight: 5, clickable: false, zIndex: 12 }) : null;
+  };
+  drawShots(); drawRoute();
+  map.addListener('click', e => fsend({ t: 'go', lat: e.latLng.lat(), lng: e.latLng.lng() }));
+  map.addListener('dragstart', () => { $('fFollow').checked = false; });
+  $('fFollow').onchange = () => { if ($('fFollow').checked && posMarker.getPosition()) map.panTo(posMarker.getPosition()); };
+  FCH.onmessage = ({ data: m }) => {
+    if (!m) return;
+    if (m.t === 'pos') { const ll = { lat: m.lat, lng: m.lng }; posMarker.setPosition(ll); const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); if ($('fFollow').checked) map.panTo(ll); }
+    else if (m.t === 'h') { const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); }
+    else if (m.t === 'pt') { pts.push(m.p); addToTrail(m.p); }
+    else if (m.t === 'set') { if (m.k === 'shots') drawShots(); else drawRoute(); }
+  };
+  addEventListener('pagehide', () => fsend({ t: 'bye' }));
+  fsend({ t: 'hello' });
+}
+
 function onMove() {
   const ll = pano.getPosition(); if (!ll) return;
   const lat = ll.lat(), lng = ll.lng();
   posMarker.setPosition(ll);
   if ($('oFollow').checked) map.panTo(ll);
+  fsend({ t: 'pos', lat, lng, h: pano.getPov().heading });
   const jumped = teleport; teleport = false;
   record(lat, lng, jumped);
 }
@@ -504,6 +600,7 @@ function record(lat, lng, jumped) {
   const p = [+lat.toFixed(6), +lng.toFixed(6), Math.floor(Date.now() / 1000), meta.seg];
   if (meta.chunks === 0 || chunk.length >= CHUNK) { chunk = []; meta.chunks++; }
   chunk.push(p); pts.push(p); gAdd(pts.length - 1, p[0], p[1]);
+  fsend({ t: 'pt', p });
   scheduleSave();
   addToTrail(p);
   updateStats();
@@ -1477,7 +1574,8 @@ function initMapControls() {
   const bMe = mkBtn('📍', '내 현재 위치로', locateMe);
   const bSv = mkBtn('🎯', '지도를 스트리트뷰 위치로', mapToPano);
   const bGo = mkBtn('🚶', '지도 가운데(+)로 스트리트뷰 이동', panoToMap);
-  box.append(bMe, bSv, bGo);
+  const bFl = mkBtn('🪟', '지도를 새 창으로 따로 띄우기 (듀얼 모니터)', openFloat);
+  box.append(bMe, bSv, bGo, bFl);
   const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
   const bU = mkBtn('↶', '노선 마지막 점 지우기', () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); });

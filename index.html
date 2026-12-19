@@ -271,6 +271,7 @@
         </div>
         <div class="keys">✏️ 그리기를 켜고 지도를 누르면 점이 찍힙니다. 점은 끌어서 옮기고, 선 가운데의 작은 점을 끌면 점이 추가됩니다. (PC: 점 위에서 오른쪽 클릭 = 그 점 지우기)</div>
         <div class="row" id="rCtyRow"><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
+        <div class="row"><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 GPX를 목록으로 다시 읽기">📂 코스 폴더 다시 읽기</button></div>
         <div id="rList"></div>
       </details>
       <details id="geBox">
@@ -1236,6 +1237,47 @@ $('bRNew').onclick = () => {
 };
 $('rName').addEventListener('input', routeChanged);
 async function saveRoutes() { await DB.setSetting('routes', routes).catch(console.error); renderRoutes(); }
+// 📁 코스 파일: 💾 저장하면 바탕화면 앱 폴더\코스\나라\코스이름.gpx 에도 저장(같은 코스는 덮어씀). 브라우저 기록이 지워져도 파일로 남음
+const ROUTE_DIR = '코스';
+async function writeRouteFile(r) {
+  if (!FS_OK || !r) return '';
+  let dir = await readyDir(); if (!dir) dir = await askConnect(); if (!dir) return '';
+  try {
+    const cty = r.country || '나라 미정';
+    const sub = await (await dir.getDirectoryHandle(ROUTE_DIR, { create: true })).getDirectoryHandle(cty, { create: true });
+    const fh = await sub.getFileHandle(`${r.name}.gpx`, { create: true });
+    const w = await fh.createWritable(); await w.write(new Blob([toGpx(r.name, r.pts)], { type: 'application/gpx+xml' })); await w.close();
+    return `${ROUTE_DIR}\\${cty}\\${r.name}.gpx`;
+  } catch (err) { alert('코스 파일을 저장하지 못했습니다: ' + err.message); return ''; }
+}
+async function removeRouteFile(r) {
+  try { const dir = await readyDir(); if (!dir) return false;
+    const sub = await (await dir.getDirectoryHandle(ROUTE_DIR)).getDirectoryHandle(r.country || '나라 미정');
+    await sub.removeEntry(`${r.name}.gpx`); return true; } catch (e) { return false; }
+}
+$('bRScan').onclick = async () => {
+  if (!FS_OK) { toast('이 브라우저는 폴더 읽기를 지원하지 않습니다 (PC 크롬·엣지)'); return; }
+  let dir = await readyDir(); if (!dir) dir = await askConnect(); if (!dir) return;
+  let root; try { root = await dir.getDirectoryHandle(ROUTE_DIR); } catch (e) { toast(`'${ROUTE_DIR}' 폴더가 아직 없습니다 · 💾 저장하면 생깁니다`); return; }
+  let add = 0, upd = 0, seen = 0;
+  for await (const [cname, ch] of root.entries()) {
+    if (ch.kind !== 'directory') continue;
+    for await (const [fname, fh] of ch.entries()) {
+      if (fh.kind !== 'file' || !/\.gpx$/i.test(fname)) continue;
+      try {
+        const f = await fh.getFile(), doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+        const segs = gpxSegments(doc, fname.replace(/\.gpx$/i, '')); if (!segs.length) continue;
+        seen++;
+        const name = cleanName(fname.replace(/\.gpx$/i, '')), country = cname === '나라 미정' ? null : cname, pts = [].concat(...segs.map(g => g.pts));
+        const ex = routes.find(x => x.name === name && (x.country || '나라 미정') === cname);
+        if (!ex) { routes.push({ id: 'r' + Date.now().toString(36) + seen, name, pts, country, updated: f.lastModified }); add++; }
+        else if (f.lastModified > (ex.updated || 0) + 2000) { ex.pts = pts; ex.updated = f.lastModified; upd++; }
+      } catch (e) { console.error(e); }
+    }
+  }
+  await saveRoutes();
+  toast(`📂 코스 폴더: 파일 ${seen}개 · 새로 ${add}개 · 바뀐 것 ${upd}개 목록에 반영`);
+};
 $('bRSave').onclick = async () => {
   const a = routePts();
   if (a.length < 2) { toast('점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
@@ -1243,9 +1285,13 @@ $('bRSave').onclick = async () => {
   $('rName').value = name;
   const typed = cleanName($('countryIn').value);
   const country = (curRoute && curRoute.country) || await routeCountry(a) || typed;   // 노선 위치의 나라가 먼저(국가명 칸은 예전 값일 수 있음)
+  const prev = curRoute ? { name: curRoute.name, country: curRoute.country } : null;
   if (curRoute) Object.assign(curRoute, { name, pts: a, country, updated: Date.now() });
   else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, updated: Date.now() }; routes.push(curRoute); }
-  await saveRoutes(); routeChanged(); toast(`💾 '${name}' 저장 · ${country || '나라 미정'} (${fmtLen(pathLen(a))})`);
+  await saveRoutes(); routeChanged();
+  const where = await writeRouteFile(curRoute);
+  if (where && prev && prev.name !== name) await removeRouteFile(prev);   // 이름을 바꿨으면 예전 이름 파일은 정리
+  toast(`💾 '${name}' 저장 · ${country || '나라 미정'} (${fmtLen(pathLen(a))})${where ? ' · 파일: ' + where : ''}`);
 };
 // 🌍 노선의 나라: 저장할 때 국가명 칸 → 비었으면 노선 첫 점의 나라를 구글에서 알아냄
 async function routeCountry(a) {
@@ -1284,9 +1330,19 @@ function addRouteRow(box, r) {
       if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
     };
     const cty = document.createElement('button'); cty.textContent = '🏳️'; cty.title = '나라 바꾸기';
-    cty.onclick = async () => { const v = prompt(`'${r.name}'의 나라`, r.country || ''); if (v === null) return; r.country = cleanName(v) || null; await saveRoutes(); };
+    cty.onclick = async () => {
+      const v = prompt(`'${r.name}'의 나라`, r.country || ''); if (v === null) return;
+      const old = { ...r }; r.country = cleanName(v) || null; await saveRoutes();
+      if (FS_OK && await readyDir() && (old.country || '') !== (r.country || '')) { if (await writeRouteFile(r)) await removeRouteFile(old); }   // 코스 파일도 새 나라 폴더로 옮김
+    };
     const del = document.createElement('button'); del.textContent = '삭제';
-    del.onclick = async () => { if (!confirm(`'${r.name}' 노선을 지울까요?`)) return; routes = routes.filter(x => x !== r); if (curRoute === r) curRoute = null; await saveRoutes(); };
+    del.onclick = async () => {
+      if (!confirm(`'${r.name}' 노선을 목록에서 지울까요?`)) return;
+      routes = routes.filter(x => x !== r); if (curRoute === r) curRoute = null; await saveRoutes();
+      if (FS_OK && await readyDir() && confirm(`코스 폴더의 '${r.name}.gpx' 파일도 지울까요?\n(휴지통을 거치지 않고 바로 지워집니다. 취소하면 파일은 남습니다)`)) {
+        const ok = await removeRouteFile(r); toast(ok ? `🗑 '${r.name}' 목록과 파일을 지웠습니다` : `'${r.name}' 파일은 찾지 못했습니다`);
+      }
+    };
     row.append(t, open, cty, del); box.appendChild(row);
 }
 function fitRoute() {

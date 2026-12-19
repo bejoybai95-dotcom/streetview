@@ -126,7 +126,7 @@
   body.stack.resizing, body.stack.resizing * { cursor: row-resize !important; }
   body.stack #hud { left: 50%; top: 8px; }
   /* 스트리트뷰 위 버튼(▶ 자동 전진 · 📷 캡처 · ⇆ 배치) — 구글 전체화면 버튼 아래 */
-  #panoBtns { position: absolute; top: 60px; right: calc(var(--side) + 10px); z-index: 5; display: flex; flex-direction: column; gap: 8px; }
+  #panoBtns { position: absolute; top: 10px; right: calc(var(--side) + 10px); z-index: 5; display: flex; flex-direction: column; gap: 8px; }
   body.stack #panoBtns { right: 10px; }
   #panoBtns button { width: 40px; height: 40px; border: 0; border-radius: 4px; padding: 0; background: rgba(20,22,30,.72); color: #fff; font-size: 18px; cursor: pointer; }
   #panoBtns button.on { background: #1a73e8; }
@@ -168,6 +168,7 @@
   body.noSide.menuOpen #panel { flex: 1 1 auto !important; height: auto !important; max-height: none !important; overflow-y: auto; display: block !important; }
   body.noSide.menuOpen #panoBtns { right: calc(min(var(--side), 92vw) + 10px) !important; }
   body.noSide #bMenu.on { background: #1a73e8; }
+  body.panoOnly #bDock { display: none !important; } body.panoOnly #bPanoFs { background: #1a73e8; }
   body.shooting.noSide #side { visibility: hidden; }
   body.float #pano, body.float #splitter, body.float #panoBtns, body.float #hud, body.float #searchBar, body.float #pGrip, body.float #panel, body.float #toast { display: none !important; }
   body.float #side { position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; border: 0 !important; }
@@ -217,7 +218,7 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
+  <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
@@ -472,7 +473,7 @@ window.initApp = async function () {
   pano = new google.maps.StreetViewPanorama($('pano'), {
     position: start, pov: startPov, zoom: 0,
     addressControl: true, linksControl: true, panControl: false, enableCloseButton: false,
-    fullscreenControl: true, motionTracking: false, motionTrackingControl: false, showRoadLabels: true
+    fullscreenControl: false, motionTracking: false, motionTrackingControl: false, showRoadLabels: true
   });
   map.setStreetView(pano);   // 지도의 노란 사람 아이콘이 이 스트리트뷰를 움직임
   if (q.get('pano')) { pano.setPano(q.get('pano')); pano.setPov(startPov); }
@@ -520,10 +521,25 @@ function openFloat() {
   toast('🪟 지도를 새 창으로 띄웠습니다 · 그 창을 다른 모니터로 끌어다 놓으세요 (메뉴: ☰ · 다시 붙이기: 🗺)');
   clearInterval(floatPoll); floatPoll = setInterval(() => { if (!floatWin || floatWin.closed) dockMap(true); }, 1500);
 }
+// ⛶ 스트리트뷰 전체화면: 화면 전체를 스트리트뷰로 채우되 오른쪽 버튼 줄과 ☰ 메뉴는 그대로 쓸 수 있게(구글 기본 전체화면 대신)
+function togglePanoFs() {
+  if (document.body.classList.contains('panoOnly')) { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); else endPanoFs(); return; }
+  document.body.classList.add('panoOnly', 'noSide');
+  const de = document.documentElement;
+  if (!document.fullscreenElement && de.requestFullscreen) de.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+  toast('⛶ 전체화면 · 메뉴는 ☰ · 끝내려면 ⛶ 또는 Esc');
+}
+function endPanoFs() {
+  document.body.classList.remove('panoOnly', 'menuOpen'); $('bMenu').classList.remove('on'); $('bMenu').textContent = '☰';
+  if (!(floatWin && !floatWin.closed)) document.body.classList.remove('noSide');
+}
+$('bPanoFs').onclick = togglePanoFs;
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('panoOnly')) endPanoFs(); });
 function dockMap(closedByUser) {
   clearInterval(floatPoll); floatPoll = 0;
   if (!closedByUser && floatWin && !floatWin.closed) floatWin.close();
   floatWin = null;
+  if (document.body.classList.contains('panoOnly')) return;   // 전체화면 중이면 지도 칸은 그대로 숨김
   document.body.classList.remove('menuOpen'); $('bMenu').classList.remove('on'); $('bMenu').textContent = '☰';
   if (document.body.classList.contains('noSide')) { document.body.classList.remove('noSide'); toast('🗺 지도를 다시 붙였습니다'); }
   if (map && pano && pano.getPosition()) map.panTo(pano.getPosition());
@@ -979,7 +995,7 @@ function enterPhoneShot(l1, l2, credit, resume) {
 }
 function exitPhoneShot() {
   if (!psOn) return; const p = psOn; psOn = null; clearTimeout(p.t);
-  document.body.classList.remove('phoneShot'); pano.setOptions({ addressControl: true, linksControl: true, fullscreenControl: true, zoomControl: true, showRoadLabels: true });
+  document.body.classList.remove('phoneShot'); pano.setOptions({ addressControl: true, linksControl: true, fullscreenControl: false, zoomControl: true, showRoadLabels: true });
   if (p.fs && document.fullscreenElement === document.documentElement) document.exitFullscreen().catch(() => {});
   toast('📍 기록했어요 (지도에 📷) · 폰 캡처 사진은 갤러리 스크린샷에 있습니다');
   if (p.resume) startDrive();

@@ -79,6 +79,16 @@
   #geList div { display: flex; align-items: center; gap: 6px; padding: 6px 4px; border-bottom: 1px solid #eef0f4; font-size: 13px; }
   #geList div span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #geList button { padding: 4px 8px; font-size: 12px; }
+  .layTitle { margin-top: 10px; font-weight: bold; font-size: 13px; } .layTitle small { font-weight: normal; color: #667085; }
+  #rList .layHead { display: block; font-size: 12px; background: #eef4ff; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+  #rList .layRow { display: flex; align-items: center; gap: 5px; padding: 6px 2px; border-bottom: 1px solid #dde1e8; font-size: 13px; }
+  #rList .layRow.active { background: #f3f7ff; } #rList .layRow.sys { color: #444; }
+  #rList .layRow .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-weight: bold; }
+  #rList .layRow.sys .lname { font-weight: normal; cursor: default; } #rList .layRow .lpad { flex: 0 0 13px !important; }
+  #rList .layRow input[type=color] { width: 22px; height: 22px; padding: 0; border: 1px solid #c9d0db; border-radius: 4px; background: none; }
+  #rList .layRow select, #rList .crsRow select { width: 34px; padding: 2px; }
+  #rList .lsave { min-width: 44px; padding: 3px 4px; font-size: 12px; } #rList .lsave.ok { color: #667085; } #rList .lsave.dirty { color: #e8590c; border-color: #e8590c; font-weight: bold; } #rList .lsave.err { color: #c4302b; border-color: #c4302b; }
+  #rList .crsRow { padding-left: 22px !important; } #rList .crsRow.cur { background: #fff8e6; }
   #rCtyRow { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; } #rCty { flex: 1; padding: 4px; }
   #rList .ctyHead { display: block; font-weight: bold; font-size: 13px; color: #1a73e8; padding: 10px 0 2px; border-bottom: 1px solid #c9d0db; }
   #rList div { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-bottom: 1px solid #eef0f4; font-size: 13px; }
@@ -271,7 +281,8 @@
         </div>
         <div class="keys">✏️ 그리기를 켜고 지도를 누르면 점이 찍힙니다. 점은 끌어서 옮기고, 선 가운데의 작은 점을 끌면 점이 추가됩니다. (PC: 점 위에서 오른쪽 클릭 = 그 점 지우기)</div>
         <div class="row" id="rCtyRow"><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
-        <div class="row"><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 GPX를 목록으로 다시 읽기">📂 코스 폴더 다시 읽기</button></div>
+        <div class="layTitle">🗂 레이어 <small>(QGIS처럼: ◉ 고른 레이어에 새 코스가 들어감 · ☑ 보이기 · 💾 저장 상태)</small></div>
+        <div class="row"><button id="bLNew">＋ 새 레이어</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button></div>
         <div id="rList"></div>
       </details>
       <details id="geBox">
@@ -560,7 +571,9 @@ function fstate() {
     fstT = 0;
     fsend({ t: 'mstate', route: { pts: routeLine ? routePts() : [], drawing },
       view: viewSegs.map(g => ({ name: g.name, pts: g.pts })),
-      ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null });
+      ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null,
+      layers: layers.filter(L => L.visible).map(L => ({ color: L.color, courses: routes.filter(r => r.layer === L.id && r !== curRoute && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts })) })),
+      trailOn, shotsOn, edDirty: routeLine ? editingDirty() : false });
   }, 60);
 }
 function floatMainInit() {   // 본 창: 지도 창의 요청 받기
@@ -588,6 +601,7 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     else if (m.t === 'geSel') geSelect(m.i);
     else if (m.t === 'geSet' && GE.shapes[m.si]) { GE.shapes[m.si].pts = m.pts; geCommit(); GE_draw(); }
     else if (m.t === 'geUndo') geUndo();
+    else if (m.t === 'openCourse') openCourse(routes.find(r => r.id === m.id), true);
     else if (m.t === 'goShot' && shots[m.i]) goShot(shots[m.i]);
     else if (m.t === 'bye') { if (!floatWin || floatWin.closed) dockMap(true); }
   };
@@ -618,7 +632,7 @@ async function initFloat() {
     });
   };
   // 본 창의 지도 작업을 여기서 그대로: 파란 노선 그리기·고치기, 보라색 선 고르기·지우기, GPX 편집 도형 고치기
-  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [];
+  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [], flay = [];
   const LLs = a => a.map(p => ({ lat: p[0], lng: p[1] }));
   const render = () => {
     if (rl) rl.setMap(null);
@@ -638,6 +652,17 @@ async function initFloat() {
       });
       return pl;
     });
+    flay.forEach(l => l.setMap(null));
+    flay = [].concat(...(st.layers || []).map(L => L.courses.map(c => {
+      const pl = new google.maps.Polyline({ map, path: LLs(c.pts), strokeColor: L.color, strokeOpacity: 0.75, strokeWeight: 4, zIndex: 14, clickable: true });
+      pl.addListener('click', e => {
+        if (st.route.drawing) fsend({ t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() });
+        else if (!st.edDirty || confirm('본 창에서 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) fsend({ t: 'openCourse', id: c.id });
+      });
+      return pl;
+    })));
+    for (const l of segLines.values()) l.setMap(st.trailOn === false ? null : map);
+    fm.forEach(mk => mk.setMap(st.shotsOn === false ? null : map));
     fge.forEach(o => o.setMap(null)); fge = [];
     if (st.ge) st.ge.shapes.forEach((sh, i) => {
       if (sh.del || !sh.pts.length) return;
@@ -717,11 +742,11 @@ function drawAllTrails() {
   segLines.clear();
   const bySeg = new Map();
   for (const p of pts) { let a = bySeg.get(p[3]); if (!a) bySeg.set(p[3], a = []); a.push({ lat: p[0], lng: p[1] }); }
-  for (const [seg, path] of bySeg) segLines.set(seg, new google.maps.Polyline(Object.assign({ map, path }, lineStyle)));
+  for (const [seg, path] of bySeg) segLines.set(seg, new google.maps.Polyline(Object.assign({ map: trailOn ? map : null, path }, lineStyle)));
 }
 function addToTrail(p) {
   let l = segLines.get(p[3]);
-  if (!l) { l = new google.maps.Polyline(Object.assign({ map, path: [] }, lineStyle)); segLines.set(p[3], l); }
+  if (!l) { l = new google.maps.Polyline(Object.assign({ map: trailOn ? map : null, path: [] }, lineStyle)); segLines.set(p[3], l); }
   l.getPath().push(new google.maps.LatLng(p[0], p[1]));
 }
 function updateStats() {
@@ -1202,6 +1227,7 @@ function routeChanged() {
   $('rLen').textContent = fmtLen(pathLen(a)); $('rPts').textContent = a.length;
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => DB.setSetting('routeDraft', { id: curRoute && curRoute.id, name: $('rName').value, pts: a }).catch(() => {}), 500);
+  if (layers.length) { if (curRoute !== lastCur) { lastCur = curRoute; renderRoutes(); } else renderLayerStatus(); }
 }
 async function initRoutes() {
   routeLine = new google.maps.Polyline({ map, path: [], editable: true, strokeColor: '#1a73e8', strokeOpacity: 0.95, strokeWeight: 6, zIndex: 20 });
@@ -1209,6 +1235,7 @@ async function initRoutes() {
   ['insert_at', 'remove_at', 'set_at'].forEach(ev => path.addListener(ev, routeChanged));
   routeLine.addListener('rightclick', e => { if (e.vertex != null) routeLine.getPath().removeAt(e.vertex); });
   routes = (await DB.getSetting('routes').catch(() => null)) || [];
+  await initLayers();
   const vs = await DB.getSetting('gpxView').catch(() => null); if (vs && vs.length) setViewSegs(vs, true);
   const draft = await DB.getSetting('routeDraft').catch(() => null);
   if (draft && draft.pts && draft.pts.length) {
@@ -1237,63 +1264,273 @@ $('bRNew').onclick = () => {
 };
 $('rName').addEventListener('input', routeChanged);
 async function saveRoutes() { await DB.setSetting('routes', routes).catch(console.error); renderRoutes(); }
-// 📁 코스 파일: 💾 저장하면 바탕화면 앱 폴더\코스\나라\코스이름.gpx 에도 저장(같은 코스는 덮어씀). 브라우저 기록이 지워져도 파일로 남음
+// ---------- 🗂 레이어 (QGIS처럼): 코스 묶음. 레이어 하나 = 파일 하나(앱 폴더\코스\레이어이름.gpx, 코스끼리 잇지 않음) ----------
+// 새로 그린 코스는 '✏️ 그리는 곳' 레이어에 들어감. 코스 = {id, name, pts, country, layer, updated}
+// 시스템 레이어: 🔴 온라인 여행 길(지나온 길), 📷 캡처 기록 — 보이기/숨기기·내보내기만
 const ROUTE_DIR = '코스';
-async function writeRouteFile(r) {
-  if (!FS_OK || !r) return '';
-  let dir = await readyDir(); if (!dir) dir = await askConnect(); if (!dir) return '';
+const LCOLORS = ['#1a73e8', '#e8590c', '#2b8a3e', '#c2255c', '#7048e8', '#0b7285', '#e67700', '#5f3dc4'];
+let layers = [], activeLayer = '', trailOn = true, shotsOn = true, layerLines = [], lastCur = undefined;
+const layerFileDirty = {}, layerErr = {}, layerSaveT = {};
+const layerOf = id => layers.find(l => l.id === id);
+const editLayerId = () => (curRoute ? curRoute.layer : activeLayer);
+async function saveLayers() { await DB.setSetting('layers', layers).catch(console.error); }
+async function initLayers() {
+  layers = (await DB.getSetting('layers').catch(() => null)) || [];
+  const first = !layers.length;
+  if (first) layers = [{ id: 'L1', name: '내 코스', color: LCOLORS[0], visible: true, locked: false }];
+  routes.forEach(r => { if (!r.layer || !layerOf(r.layer)) r.layer = layers[0].id; });
+  activeLayer = layerOf(lsGet('svt_alayer')) ? lsGet('svt_alayer') : layers[0].id;
+  trailOn = lsGet('svt_trailOn') !== '0'; shotsOn = lsGet('svt_shotsOn') !== '0';
+  applySysLayers(); await saveLayers(); await DB.setSetting('routes', routes).catch(() => {});
+  if (first && routes.length) layers.forEach(L => markLayer(L.id));   // 예전 코스들을 레이어 파일로 한 번 저장
+}
+function applySysLayers() {
+  for (const l of segLines.values()) l.setMap(trailOn ? map : null);
+  shotMarkers.forEach(m => m.setMap(shotsOn ? map : null));
+  fstate();
+}
+function newLayerId() { return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function addLayer(name, color) {
+  const L = { id: newLayerId(), name, color: color || LCOLORS[layers.length % LCOLORS.length], visible: true, locked: false };
+  layers.push(L); return L;
+}
+function uniqueName(name, lid, self) {
+  let n = name, k = 2;
+  while (routes.some(r => r !== self && r.layer === lid && r.name === n)) n = `${name} (${k++})`;
+  return n;
+}
+// 레이어 파일
+function layerGpx(L) {
+  const e = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  const cs = routes.filter(r => r.layer === L.id && r.pts && r.pts.length);
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="${e(document.title)}" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>${e(L.name)}</name><desc>레이어 · 색 ${L.color} · 코스 ${cs.length}개</desc><time>${new Date().toISOString()}</time></metadata>
+${cs.map(r => `  <trk><name>${e(r.name)}</name><desc>나라: ${e(r.country || '나라 미정')}</desc>
+  <trkseg>
+${r.pts.map(p => `    <trkpt lat="${(+p[0]).toFixed(6)}" lon="${(+p[1]).toFixed(6)}"></trkpt>`).join('\n')}
+  </trkseg>
+  </trk>`).join('\n')}
+</gpx>`;
+}
+function markLayer(lid) {
+  if (!lid) return;
+  layerFileDirty[lid] = true; renderLayerStatus();
+  clearTimeout(layerSaveT[lid]); layerSaveT[lid] = setTimeout(() => writeLayerFile(lid, false), 1500);   // 자동 저장
+}
+async function writeLayerFile(lid, ask) {
+  const L = layerOf(lid); if (!L || !FS_OK) return '';
+  clearTimeout(layerSaveT[lid]);
+  let dir = await readyDir(); if (!dir && ask) dir = await askConnect();
+  if (!dir) { layerErr[lid] = true; renderLayerStatus(); return ''; }
   try {
-    const cty = r.country || '나라 미정';
-    const sub = await (await dir.getDirectoryHandle(ROUTE_DIR, { create: true })).getDirectoryHandle(cty, { create: true });
-    const fh = await sub.getFileHandle(`${r.name}.gpx`, { create: true });
-    const w = await fh.createWritable(); await w.write(new Blob([toGpx(r.name, r.pts)], { type: 'application/gpx+xml' })); await w.close();
-    return `${ROUTE_DIR}\\${cty}\\${r.name}.gpx`;
-  } catch (err) { alert('코스 파일을 저장하지 못했습니다: ' + err.message); return ''; }
+    const sub = await dir.getDirectoryHandle(ROUTE_DIR, { create: true });
+    const fh = await sub.getFileHandle(`${L.name}.gpx`, { create: true });
+    const w = await fh.createWritable(); await w.write(new Blob([layerGpx(L)], { type: 'application/gpx+xml' })); await w.close();
+    layerFileDirty[lid] = false; layerErr[lid] = false; renderLayerStatus();
+    return `${ROUTE_DIR}\\${L.name}.gpx`;
+  } catch (err) { console.error(err); layerErr[lid] = true; renderLayerStatus(); return ''; }
 }
-async function removeRouteFile(r) {
-  try { const dir = await readyDir(); if (!dir) return false;
-    const sub = await (await dir.getDirectoryHandle(ROUTE_DIR)).getDirectoryHandle(r.country || '나라 미정');
-    await sub.removeEntry(`${r.name}.gpx`); return true; } catch (e) { return false; }
+async function removeLayerFile(name) {
+  try { const dir = await readyDir(); if (!dir) return false; await (await dir.getDirectoryHandle(ROUTE_DIR)).removeEntry(`${name}.gpx`); return true; } catch (e) { return false; }
 }
+// 그리던 코스에 저장 안 한 수정이 있나
+function editingDirty() {
+  const a = routePts();
+  return curRoute ? (JSON.stringify(a) !== JSON.stringify(curRoute.pts) || cleanName($('rName').value) !== curRoute.name) : a.length > 0;
+}
+function renderLayerStatus() {
+  const ed = editingDirty(), el = editLayerId();
+  layers.forEach(L => {
+    const b = $('ls_' + L.id); if (!b) return;
+    const st = layerErr[L.id] ? 'err' : ((ed && el === L.id) || layerFileDirty[L.id]) ? 'dirty' : 'ok';
+    b.textContent = st === 'err' ? '⚠' : st === 'dirty' ? '💾●' : '💾✓';
+    b.className = 'lsave ' + st;
+    b.title = st === 'err' ? '파일에 저장하지 못했습니다 · 누르면 폴더를 다시 연결해 저장' : st === 'dirty' ? '저장 안 한 수정이 있습니다 · 누르면 바로 저장' : `저장됨 (${ROUTE_DIR}\\${L.name}.gpx)`;
+  });
+}
+// 지도에 레이어 코스들(편집 중인 코스는 파란 편집선으로 따로)
+function drawLayerLines() {
+  layerLines.forEach(l => l.setMap(null)); layerLines = [];
+  if (!map) return;
+  routes.forEach(r => {
+    const L = layerOf(r.layer); if (!L || !L.visible || r === curRoute || !r.pts || r.pts.length < 2) return;
+    const pl = new google.maps.Polyline({ map, path: r.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: L.color, strokeOpacity: 0.75, strokeWeight: 4, zIndex: 14, clickable: true });
+    pl.addListener('click', e => { if (drawing) routeLine.getPath().push(e.latLng); else openCourse(r); });   // 그리기 중엔 그 자리에 점 찍기
+    layerLines.push(pl);
+  });
+  fstate();
+}
+function openCourse(r, force) {
+  if (!r) return;
+  if (!force && r !== curRoute && editingDirty() && !confirm('지금 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) return;
+  curRoute = r; $('rName').value = r.name; setRoutePath(r.pts); fitRoute(); $('routeBox').open = true;
+  if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
+  const L = layerOf(r.layer);
+  toast(`✏️ '${r.name}' 열기 · ${L ? L.name : ''} 레이어${L && L.locked ? ' (🔒 잠김: 고쳐도 저장 안 됨)' : ''}`);
+}
+function trailGpx() {
+  const bySeg = new Map(); for (const p of pts) { let a = bySeg.get(p[3]); if (!a) bySeg.set(p[3], a = []); a.push(p); }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="${document.title}" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>온라인 여행 길</name></metadata>\n` +
+    [...bySeg.values()].filter(a => a.length > 1).map((a, i) => `  <trk><name>온라인 여행 ${i + 1}</name><trkseg>\n${a.map(p => `    <trkpt lat="${p[0].toFixed(6)}" lon="${p[1].toFixed(6)}"><time>${new Date(p[2] * 1000).toISOString()}</time></trkpt>`).join('\n')}\n  </trkseg></trk>`).join('\n') + '\n</gpx>';
+}
+function shotsGpx() {
+  const e = t => String(t || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="${e(document.title)}" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>캡처 기록</name></metadata>\n` +
+    shots.map(sh => `  <wpt lat="${sh.lat.toFixed(6)}" lon="${sh.lng.toFixed(6)}"><name>${e(sh.memo || sh.when)}</name><desc>${e([sh.addr, sh.when].filter(Boolean).join(' · '))}</desc></wpt>`).join('\n') + '\n</gpx>';
+}
+// 레이어 패널
+function renderRoutes() {
+  const box = $('rList'); box.innerHTML = '';
+  const sel = $('rCty'), want = lsGet('svt_rcty') || '';
+  const ctys = [...new Set(routes.map(r => r.country || '나라 미정'))].sort((a, b) => a === '나라 미정' ? 1 : b === '나라 미정' ? -1 : a.localeCompare(b, 'ko'));
+  sel.innerHTML = '<option value="">모든 나라</option>' + ctys.map(c => `<option>${esc(c)}</option>`).join('');
+  sel.value = ctys.includes(want) ? want : '';
+  $('rCtyRow').style.display = routes.length ? '' : 'none';
+  const AL = layerOf(activeLayer);
+  const hd = document.createElement('div'); hd.className = 'layHead';
+  hd.innerHTML = `✏️ 새로 그린 코스는 <b style="color:${AL.color}">${esc(AL.name)}</b> 레이어에 저장됩니다${AL.locked ? ' <span style="color:#c4302b">(🔒 잠김)</span>' : ''}`;
+  box.appendChild(hd);
+  const mk = (tag, props) => Object.assign(document.createElement(tag), props || {});
+  // 시스템 레이어
+  const sysRow = (label, on, key, exportFn, fname) => {
+    const row = mk('div', { className: 'layRow sys' });
+    const v = mk('input', { type: 'checkbox', checked: on, title: '보이기/숨기기' });
+    v.onchange = () => { if (key === 'trail') trailOn = v.checked; else shotsOn = v.checked; lsSet(key === 'trail' ? 'svt_trailOn' : 'svt_shotsOn', v.checked ? '1' : '0'); applySysLayers(); };
+    const t = mk('span', { className: 'lname', textContent: label });
+    const x = mk('button', { textContent: '⬇️', title: 'GPX로 내보내기 (gpx파일 폴더)' });
+    x.onclick = async () => { const where = await saveGpxFile(`${fname} ${today()}`, exportFn()); toast(`⬇️ ${label} 내보내기: ${where}`); };
+    row.append(mk('span', { className: 'lpad' }), v, t, x); box.appendChild(row);
+  };
+  sysRow(`🔴 온라인 여행 길 · ${$('sDist').textContent}`, trailOn, 'trail', trailGpx, '온라인 여행 길');
+  sysRow(`📷 캡처 기록 · ${shots.length}개`, shotsOn, 'shots', shotsGpx, '캡처 기록');
+  // 내 레이어
+  let opened; try { opened = JSON.parse(lsGet('svt_lopen') || 'null'); } catch (e) { opened = null; }
+  layers.forEach(L => {
+    const cs = routes.filter(r => r.layer === L.id && (!sel.value || (r.country || '나라 미정') === sel.value)).sort((a, b) => b.updated - a.updated);
+    const isOpen = !opened || opened.includes(L.id);
+    const row = mk('div', { className: 'layRow' + (L.id === activeLayer ? ' active' : '') });
+    const a = mk('input', { type: 'radio', name: 'alay', checked: L.id === activeLayer, title: '여기에 그리기 (새 코스가 이 레이어로)' });
+    a.onchange = () => { activeLayer = L.id; lsSet('svt_alayer', L.id); renderRoutes(); toast(`✏️ 이제 새 코스는 '${L.name}' 레이어에 저장됩니다`); };
+    const v = mk('input', { type: 'checkbox', checked: L.visible, title: '보이기/숨기기' });
+    v.onchange = async () => { L.visible = v.checked; await saveLayers(); drawLayerLines(); };
+    const c = mk('input', { type: 'color', value: L.color, title: '색' });
+    c.onchange = async () => { L.color = c.value; await saveLayers(); drawLayerLines(); renderRoutes(); markLayer(L.id); };
+    const t = mk('span', { className: 'lname', textContent: `${isOpen ? '▾' : '▸'} ${L.locked ? '🔒 ' : ''}${L.name} (${routes.filter(r => r.layer === L.id).length})`, title: '눌러서 코스 목록 펼치기/접기' });
+    t.onclick = () => { const o = opened || layers.map(x => x.id); const nx = isOpen ? o.filter(x => x !== L.id) : o.concat(L.id); lsSet('svt_lopen', JSON.stringify(nx)); renderRoutes(); };
+    const s = mk('button', { id: 'ls_' + L.id, className: 'lsave' });
+    s.onclick = async () => {
+      if (editingDirty() && editLayerId() === L.id) { await $('bRSave').onclick(); }
+      if (!FS_OK) { toast('이 기기에서는 파일로 저장하지 못해 앱 안에만 저장됩니다'); return; }
+      const w = await writeLayerFile(L.id, true); toast(w ? `💾 저장: ${w}` : '파일로 저장하지 못했습니다');
+    };
+    if (!FS_OK) s.style.display = 'none';
+    const m = mk('select', { title: '레이어 메뉴' });
+    m.innerHTML = `<option value="">⋯</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="exp">GPX로 내보내기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
+    m.onchange = async () => {
+      const act = m.value; m.value = '';
+      if (act === 'ren') {
+        const v2 = prompt('레이어 이름', L.name); if (v2 === null) return; const nn = cleanName(v2); if (!nn || nn === L.name) return;
+        if (layers.some(x => x !== L && x.name === nn)) { alert('같은 이름의 레이어가 있습니다'); return; }
+        const old = L.name; L.name = nn; await saveLayers(); renderRoutes();
+        if (FS_OK && await readyDir()) { if (await writeLayerFile(L.id, false)) await removeLayerFile(old); }
+      } else if (act === 'lock') { L.locked = !L.locked; await saveLayers(); renderRoutes(); }
+      else if (act === 'exp') { const where = await saveGpxFile(`${L.name} ${today()}`, layerGpx(L)); toast(`⬇️ '${L.name}' 레이어 내보내기: ${where}`); }
+      else if (act === 'fit') { const all = [].concat(...routes.filter(r => r.layer === L.id).map(r => r.pts)); if (all.length) { const b = new google.maps.LatLngBounds(); all.forEach(p => b.extend({ lat: p[0], lng: p[1] })); $('oFollow').checked = false; map.fitBounds(b, 40); fsend({ t: 'fit', pts: all }); } }
+      else if (act === 'del') {
+        const n = routes.filter(r => r.layer === L.id).length;
+        if (layers.length === 1) { alert('레이어가 하나뿐이라 지울 수 없습니다. 이름을 바꿔 쓰세요.'); return; }
+        if (!confirm(`'${L.name}' 레이어와 그 안의 코스 ${n}개를 지울까요?`)) return;
+        if (curRoute && curRoute.layer === L.id) { curRoute = null; $('rName').value = ''; setRoutePath([]); }
+        routes = routes.filter(r => r.layer !== L.id); layers = layers.filter(x => x !== L);
+        if (activeLayer === L.id) { activeLayer = layers[0].id; lsSet('svt_alayer', activeLayer); }
+        await saveLayers(); await saveRoutes(); drawLayerLines();
+        if (FS_OK && await readyDir() && confirm(`코스 폴더의 '${L.name}.gpx' 파일도 지울까요?\n(휴지통을 거치지 않고 바로 지워집니다. 취소하면 파일은 남습니다)`)) await removeLayerFile(L.name);
+      }
+    };
+    row.append(a, v, c, t, s, m); box.appendChild(row);
+    if (isOpen) cs.forEach(r => addRouteRow(box, r));
+  });
+  drawLayerLines(); renderLayerStatus();
+}
+$('rCty').onchange = () => { lsSet('svt_rcty', $('rCty').value); renderRoutes(); };
+$('bLNew').onclick = async () => {
+  const v = prompt('새 레이어 이름 (예: 체코 실제 계획, 일본 2027 봄)', ''); if (v === null) return;
+  const nn = cleanName(v); if (!nn) return;
+  if (layers.some(x => x.name === nn)) { alert('같은 이름의 레이어가 있습니다'); return; }
+  const L = addLayer(nn); activeLayer = L.id; lsSet('svt_alayer', L.id); await saveLayers(); renderRoutes();
+  toast(`🗂 '${nn}' 레이어를 만들었습니다 · 이제 새 코스는 여기에 저장됩니다`);
+};
+function addRouteRow(box, r) {
+  const row = document.createElement('div'); row.className = 'crsRow' + (r === curRoute ? ' cur' : '');
+  const t = document.createElement('span'); t.textContent = `${r === curRoute ? '✏️ ' : ''}${r.name} · ${fmtLen(pathLen(r.pts))}${r.country ? ' · ' + r.country : ''}`;
+  const open = document.createElement('button'); open.textContent = '열기'; open.onclick = () => openCourse(r);
+  const mv = document.createElement('select'); mv.title = '다른 레이어로 옮기기';
+  mv.innerHTML = '<option value="">↪</option>' + layers.filter(L => L.id !== r.layer).map(L => `<option value="${L.id}">→ ${esc(L.name)}</option>`).join('');
+  mv.onchange = async () => { const to = mv.value; if (!to) return; const from = r.layer; r.layer = to; r.name = uniqueName(r.name, to, r); r.updated = Date.now(); await saveRoutes(); markLayer(from); markLayer(to); toast(`↪ '${r.name}' → '${layerOf(to).name}'`); };
+  const cty = document.createElement('button'); cty.textContent = '🏳️'; cty.title = '나라 바꾸기';
+  cty.onclick = async () => { const v = prompt(`'${r.name}'의 나라`, r.country || ''); if (v === null) return; r.country = cleanName(v) || null; await saveRoutes(); markLayer(r.layer); };
+  const del = document.createElement('button'); del.textContent = '삭제';
+  del.onclick = async () => {
+    if (!confirm(`'${r.name}' 코스를 지울까요?`)) return;
+    routes = routes.filter(x => x !== r); if (curRoute === r) curRoute = null; await saveRoutes(); markLayer(r.layer);
+  };
+  row.append(t, open, mv, cty, del); box.appendChild(row);
+}
+// 💾 저장: 그리던 코스를 그 레이어(새 코스는 ✏️ 그리는 곳 레이어)에 넣고, 레이어 파일을 자동 저장
+$('bRSave').onclick = async () => {
+  const a = routePts();
+  if (a.length < 2) { toast('점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
+  const lid = editLayerId(), L = layerOf(lid);
+  if (L && L.locked) { toast(`🔒 '${L.name}' 레이어는 잠겨 있습니다 (레이어 ⋯ 메뉴에서 잠금 풀기)`); return; }
+  const name = uniqueName(cleanName($('rName').value) || `노선 ${today()}`, lid, curRoute);
+  $('rName').value = name;
+  const typed = cleanName($('countryIn').value);
+  const country = (curRoute && curRoute.country) || await routeCountry(a) || typed;   // 노선 위치의 나라가 먼저(국가명 칸은 예전 값일 수 있음)
+  if (curRoute) Object.assign(curRoute, { name, pts: a, country, updated: Date.now() });
+  else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, layer: lid, updated: Date.now() }; routes.push(curRoute); }
+  await saveRoutes(); routeChanged(); markLayer(lid);
+  toast(`💾 '${name}' → '${L.name}' 레이어 · ${country || '나라 미정'} (${fmtLen(pathLen(a))})`);
+};
+// 📂 코스 폴더 다시 읽기: 코스\*.gpx = 레이어 파일. (예전 방식 코스\나라\*.gpx 도 '내 코스'로 읽음)
 $('bRScan').onclick = async () => {
   if (!FS_OK) { toast('이 브라우저는 폴더 읽기를 지원하지 않습니다 (PC 크롬·엣지)'); return; }
   let dir = await readyDir(); if (!dir) dir = await askConnect(); if (!dir) return;
   let root; try { root = await dir.getDirectoryHandle(ROUTE_DIR); } catch (e) { toast(`'${ROUTE_DIR}' 폴더가 아직 없습니다 · 💾 저장하면 생깁니다`); return; }
-  let add = 0, upd = 0, seen = 0;
-  for await (const [cname, ch] of root.entries()) {
-    if (ch.kind !== 'directory') continue;
-    for await (const [fname, fh] of ch.entries()) {
-      if (fh.kind !== 'file' || !/\.gpx$/i.test(fname)) continue;
-      try {
-        const f = await fh.getFile(), doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
-        const segs = gpxSegments(doc, fname.replace(/\.gpx$/i, '')); if (!segs.length) continue;
-        seen++;
-        const name = cleanName(fname.replace(/\.gpx$/i, '')), country = cname === '나라 미정' ? null : cname, pts = [].concat(...segs.map(g => g.pts));
-        const ex = routes.find(x => x.name === name && (x.country || '나라 미정') === cname);
-        if (!ex) { routes.push({ id: 'r' + Date.now().toString(36) + seen, name, pts, country, updated: f.lastModified }); add++; }
-        else if (f.lastModified > (ex.updated || 0) + 2000) { ex.pts = pts; ex.updated = f.lastModified; upd++; }
-      } catch (e) { console.error(e); }
-    }
+  let add = 0, upd = 0, nl = 0, seen = 0;
+  const take = (L, name, country, pts, t) => {
+    seen++;
+    const ex = routes.find(x => x.layer === L.id && x.name === name);
+    if (!ex) { routes.push({ id: 'r' + Date.now().toString(36) + seen, name, pts, country, layer: L.id, updated: t }); add++; }
+    else if (t > (ex.updated || 0) + 2000 && JSON.stringify(ex.pts) !== JSON.stringify(pts)) { ex.pts = pts; ex.updated = t; upd++; }
+  };
+  const own = (el, tag) => { const c = [...el.children].find(x => x.localName === tag); return c ? c.textContent.trim() : ''; };
+  const readTrks = (doc, cb) => [...doc.getElementsByTagName('trk')].forEach(t => {
+    const p = [].concat(...[...t.getElementsByTagName('trkseg')].map(sg => [...sg.getElementsByTagName('trkpt')].map(n => [+n.getAttribute('lat'), +n.getAttribute('lon')])));
+    if (p.length >= 2) cb(own(t, 'name'), (own(t, 'desc').match(/나라:\s*(.+)/) || [])[1], p);
+  });
+  for await (const [nm, h] of root.entries()) {
+    try {
+      if (h.kind === 'file' && /\.gpx$/i.test(nm)) {   // 레이어 파일
+        const f = await h.getFile(), doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+        const lname = cleanName(nm.replace(/\.gpx$/i, ''));
+        let L = layers.find(x => x.name === lname);
+        if (!L) { const md = [...doc.getElementsByTagName('metadata')][0], col = md && (own(md, 'desc').match(/#[0-9a-f]{6}/i) || [])[0]; L = addLayer(lname, col); nl++; }
+        readTrks(doc, (n, c, p) => take(L, cleanName(n) || '코스', c && c !== '나라 미정' ? cleanName(c) : null, p, f.lastModified));
+      } else if (h.kind === 'directory') {   // 예전 방식(나라 폴더)
+        const L = layers.find(x => x.name === '내 코스') || layers[0];
+        for await (const [fn, fh] of h.entries()) {
+          if (fh.kind !== 'file' || !/\.gpx$/i.test(fn)) continue;
+          const f = await fh.getFile(), doc = new DOMParser().parseFromString(await f.text(), 'application/xml');
+          const segs = gpxSegments(doc, fn.replace(/\.gpx$/i, '')); if (!segs.length) continue;
+          take(L, cleanName(fn.replace(/\.gpx$/i, '')), nm === '나라 미정' ? null : nm, [].concat(...segs.map(g => g.pts)), f.lastModified);
+        }
+      }
+    } catch (e) { console.error(e); }
   }
-  await saveRoutes();
-  toast(`📂 코스 폴더: 파일 ${seen}개 · 새로 ${add}개 · 바뀐 것 ${upd}개 목록에 반영`);
+  await saveLayers(); await saveRoutes();
+  toast(`📂 코스 폴더: 코스 ${seen}개 읽음 · 새로 ${add}개 · 바뀐 것 ${upd}개${nl ? ` · 새 레이어 ${nl}개` : ''}`);
 };
-$('bRSave').onclick = async () => {
-  const a = routePts();
-  if (a.length < 2) { toast('점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
-  const name = cleanName($('rName').value) || `노선 ${today()}`;
-  $('rName').value = name;
-  const typed = cleanName($('countryIn').value);
-  const country = (curRoute && curRoute.country) || await routeCountry(a) || typed;   // 노선 위치의 나라가 먼저(국가명 칸은 예전 값일 수 있음)
-  const prev = curRoute ? { name: curRoute.name, country: curRoute.country } : null;
-  if (curRoute) Object.assign(curRoute, { name, pts: a, country, updated: Date.now() });
-  else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, updated: Date.now() }; routes.push(curRoute); }
-  await saveRoutes(); routeChanged();
-  const where = await writeRouteFile(curRoute);
-  if (where && prev && prev.name !== name) await removeRouteFile(prev);   // 이름을 바꿨으면 예전 이름 파일은 정리
-  toast(`💾 '${name}' 저장 · ${country || '나라 미정'} (${fmtLen(pathLen(a))})${where ? ' · 파일: ' + where : ''}`);
-};
-// 🌍 노선의 나라: 저장할 때 국가명 칸 → 비었으면 노선 첫 점의 나라를 구글에서 알아냄
 async function routeCountry(a) {
   try {
     const { results } = await new google.maps.Geocoder().geocode({ location: { lat: a[0][0], lng: a[0][1] }, language: 'ko' });
@@ -1305,45 +1542,6 @@ async function fillRouteCountries() {   // 예전에 저장한 노선(나라 없
   let n = 0;
   for (const r of routes) if (!r.country && r.pts && r.pts.length && n < 40) { n++; r.country = await routeCountry(r.pts) || ''; if (!r.country) r.country = null; }
   if (n) await saveRoutes();
-}
-function renderRoutes() {
-  const box = $('rList'); box.innerHTML = '';
-  const sel = $('rCty'), want = lsGet('svt_rcty') || '';
-  const ctys = [...new Set(routes.map(r => r.country || '나라 미정'))].sort((a, b) => a === '나라 미정' ? 1 : b === '나라 미정' ? -1 : a.localeCompare(b, 'ko'));
-  sel.innerHTML = '<option value="">모든 나라</option>' + ctys.map(c => `<option>${esc(c)}</option>`).join('');
-  sel.value = ctys.includes(want) ? want : '';
-  $('rCtyRow').style.display = routes.length ? '' : 'none';
-  const list = routes.filter(r => !sel.value || (r.country || '나라 미정') === sel.value).sort((a, b) => b.updated - a.updated);
-  (sel.value ? [sel.value] : ctys).forEach(c => {
-    const rs = list.filter(r => (r.country || '나라 미정') === c); if (!rs.length) return;
-    const h = document.createElement('div'); h.className = 'ctyHead'; h.textContent = `🏳️ ${c} · ${rs.length}개`; box.appendChild(h);
-    rs.forEach(r => addRouteRow(box, r));
-  });
-}
-$('rCty').onchange = () => { lsSet('svt_rcty', $('rCty').value); renderRoutes(); };
-function addRouteRow(box, r) {
-    const row = document.createElement('div');
-    const t = document.createElement('span'); t.textContent = `${r.name} · ${fmtLen(pathLen(r.pts))}`;
-    const open = document.createElement('button'); open.textContent = '열기';
-    open.onclick = () => {
-      curRoute = r; $('rName').value = r.name; setRoutePath(r.pts); fitRoute();
-      if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
-    };
-    const cty = document.createElement('button'); cty.textContent = '🏳️'; cty.title = '나라 바꾸기';
-    cty.onclick = async () => {
-      const v = prompt(`'${r.name}'의 나라`, r.country || ''); if (v === null) return;
-      const old = { ...r }; r.country = cleanName(v) || null; await saveRoutes();
-      if (FS_OK && await readyDir() && (old.country || '') !== (r.country || '')) { if (await writeRouteFile(r)) await removeRouteFile(old); }   // 코스 파일도 새 나라 폴더로 옮김
-    };
-    const del = document.createElement('button'); del.textContent = '삭제';
-    del.onclick = async () => {
-      if (!confirm(`'${r.name}' 노선을 목록에서 지울까요?`)) return;
-      routes = routes.filter(x => x !== r); if (curRoute === r) curRoute = null; await saveRoutes();
-      if (FS_OK && await readyDir() && confirm(`코스 폴더의 '${r.name}.gpx' 파일도 지울까요?\n(휴지통을 거치지 않고 바로 지워집니다. 취소하면 파일은 남습니다)`)) {
-        const ok = await removeRouteFile(r); toast(ok ? `🗑 '${r.name}' 목록과 파일을 지웠습니다` : `'${r.name}' 파일은 찾지 못했습니다`);
-      }
-    };
-    row.append(t, open, cty, del); box.appendChild(row);
 }
 function fitRoute() {
   const a = routePts(); if (!a.length) return;
@@ -1946,7 +2144,7 @@ async function pickDir() {
   showDirLabel();
   return h;
 }
-const backupText = () => JSON.stringify({ app: 'streetview-travel-log', version: 2, points: pts, routes, shots });
+const backupText = () => JSON.stringify({ app: 'streetview-travel-log', version: 3, points: pts, routes, layers, shots });
 $('bBackup').onclick = async () => {
   const name = `streetview-travel-${today()}.json`;
   if (!FS_OK) {   // 폰: 공유 창(텔레그램 저장한 메시지 등)으로 바로 보내기
@@ -2054,7 +2252,9 @@ async function restoreFrom(f) {
       const merged = pts.concat(fresh.map(p => [+p[0], +p[1], +p[2], +p[3] + maxSeg])).sort((a, b) => a[2] - b[2] || a[3] - b[3]);
       await replaceAll(merged); await loadData(); drawAllTrails(); updateStats();
     }
-    if (inRoutes.length) { routes = routes.filter(x => !inRoutes.some(r => r.id === x.id)).concat(inRoutes); await saveRoutes(); }
+    if (Array.isArray(data.layers)) data.layers.forEach(L => { if (L && L.id && !layerOf(L.id)) layers.push(L); });
+    inRoutes.forEach(r => { if (!r.layer || !layerOf(r.layer)) r.layer = layers[0].id; });
+    if (inRoutes.length) { routes = routes.filter(x => !inRoutes.some(r => r.id === x.id)).concat(inRoutes); await saveLayers(); await saveRoutes(); [...new Set(inRoutes.map(r => r.layer))].forEach(markLayer); }
     if (inShots.length) { shots = shots.concat(inShots); await DB.setSetting('shots', shots).catch(() => {}); inShots.forEach(addShotMarker); refreshAlbum(); }
     toast('백업을 합쳤습니다.');
   } catch (err) { alert('백업 파일을 읽지 못했습니다: ' + err.message); }

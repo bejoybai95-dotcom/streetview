@@ -181,7 +181,8 @@
   body.stack #hud { left: 50%; top: 8px; }
   /* 스트리트뷰 위 버튼(▶ 자동 전진 · 📷 캡처 · ⇆ 배치) — 구글 전체화면 버튼 아래 */
   #panoBtns { position: absolute; top: 10px; right: calc(var(--side) + 10px); z-index: 5; display: flex; flex-direction: column; gap: 8px; }
-  body.stack #panoBtns { right: 10px; }
+  #panoBtns { max-height: calc(100% - 20px); flex-wrap: wrap-reverse; align-content: flex-start; }   /* 화면이 낮으면 버튼이 옆 줄로 */
+  body.stack #panoBtns { right: 10px; top: 48px; max-height: calc(var(--top) - 58px); }   /* 폰: 위쪽 표시줄 아래부터 */
   #panoBtns button { width: 40px; height: 40px; border: 0; border-radius: 4px; padding: 0; background: rgba(20,22,30,.72); color: #fff; font-size: 18px; cursor: pointer; }
   #panoBtns button.on { background: #1a73e8; }
   body.shooting #panoBtns { visibility: hidden; }
@@ -276,7 +277,7 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoPoi" title="역사 명소 표시 켜기/끄기 (위키백과)">📜</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
+  <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoPoi" title="역사 명소 표시 켜기/끄기 (위키백과)">📜</button><button id="bPanoSeg" title="기록 새로 시작: 빨간 기록선을 여기서 끊고, 다음 걸음부터 새 선으로">✂</button><button id="bPanoRUndo" title="방금 기록된 길 한 걸음 되돌리기 (누를 때마다 한 점씩)">↶</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span><span class="chip" id="chipHere" title="지금 위치 (나라는 앱 안 국경으로 자동, 도시는 스트리트뷰 설명에서)"></span><span class="chip" id="chipPoi" title="눌러서 요약 보기"></span></div>
   <div id="poiCard"></div>
@@ -316,6 +317,7 @@
             <button id="bDrawDir" title="새 점을 코스 끝에 붙일지, 처음에 붙일지">끝에서 ▸</button>
             <button id="bClosed" title="열린 선 ↔ 닫힌 도형(경계) 바꾸기">⭕ 닫힌 도형</button>
             <button id="bSnap" title="그리기 중 다른 코스·기록 선 가까이 누르면 그 선 위에 붙임">🧲 붙이기</button>
+            <button id="bNewPiece" title="지금 선은 저장하고, 앞 점과 잇지 않은 새 선 시작">✂ 새로 시작</button>
             <button id="bUndo" title="되돌리기 (Ctrl+Z)">↶</button><button id="bRedo" title="다시 하기 (Ctrl+Y)">↷</button>
             <button id="bRSave" class="go" title="고친 내용을 레이어에 넣고 편집 끝 (파일은 레이어 💾 / Ctrl+S)">✔ 완료</button>
             <button id="bECancel" title="열기 전 상태로 되돌리고 편집 끝">✖ 취소</button>
@@ -922,6 +924,24 @@ function record(lat, lng, jumped) {
   updateStats();
 }
 
+// ✂ 기록 새로 시작 / ↶ 기록 한 걸음 되돌리기 (폰에서도 한 번에)
+function recNewSeg() {
+  forceSeg = true; updateRecChip();
+  toast('✂ 기록선을 여기서 끊었습니다 · 다음 걸음부터 새 선으로 기록합니다');
+}
+function recUndo() {
+  if (!pts.length) { toast('되돌릴 기록이 없습니다'); return; }
+  const AL = layerOf((segMeta[pts[pts.length - 1][3]] || {}).layer);
+  if (AL && AL.locked) { toast('🔒 잠긴 레이어의 기록입니다'); return; }
+  const p = pts.pop();
+  meta.chunks = Math.ceil(pts.length / CHUNK); chunk = meta.chunks ? pts.slice((meta.chunks - 1) * CHUNK) : [];   // 마지막 조각 다시 맞춤
+  const sm = segMeta[p[3]];
+  buildSegPts(); drawAllTrails(); updateStats(); saveNow(); markLayer(sm ? sm.layer : activeLayer);
+  fsend({ t: 'set', k: 'segMeta' });
+  const left = (segPts.get(p[3]) || []).length;
+  toast(`↶ 기록 한 점을 되돌렸습니다${left ? ` (이 선에 ${left}점 남음)` : ' (이 선은 비었습니다)'}`);
+}
+$('bPanoSeg').onclick = recNewSeg; $('bPanoRUndo').onclick = recUndo;
 // ---------- 지도에 지나온 길 ----------
 const lineStyle = { strokeColor: '#e8352f', strokeOpacity: 0.9, strokeWeight: 5, clickable: false, zIndex: 10 };
 // 기록 토막마다 그 레이어 색으로(가늘게). 지운 토막·숨긴 레이어·편집 중인 토막은 안 그림. 누르면 그 기록을 코스로 열기
@@ -1501,7 +1521,14 @@ async function initRoutes() {
   fillRouteCountries().then(renderRoutes);
 }
 $('routeBox').addEventListener('toggle', () => lsSet('svt_routeOpen', $('routeBox').open ? '1' : '0'));
+async function drawNewPiece() {   // ✏️ 그리기 중: 지금 선은 레이어에 넣고 이어지지 않는 새 선으로
+  const a = routePts();
+  if (a.length >= 2) await $('bRSave').onclick({});
+  curRoute = null; $('rName').value = ''; setRoutePath([], false); resetHist(); setDrawing(true);
+  toast(a.length >= 2 ? '✂ 앞의 선은 저장했어요 · 이제 찍는 점은 새 선이 됩니다' : '✂ 새 선을 시작합니다 · 지도를 눌러 점을 찍으세요');
+}
 function setDrawing(on) {
+  if (mapCtl && mapCtl.bN) mapCtl.bN.style.display = on ? '' : 'none';
   drawing = on; setTimeout(updateEditBar, 0);
   if (mapCtl) mapCtl.bD.classList.toggle('on', on);
   $('bDraw').classList.toggle('on', on);
@@ -1798,6 +1825,7 @@ $('bRNew').onclick = () => {
   if (routePts().length && !confirm('지금 노선을 지우고 새 노선을 시작할까요?\n(저장하지 않은 점은 사라집니다)')) return;
   curRoute = null; $('rName').value = ''; setRoutePath([], false); resetHist(); setDrawing(true);
 };
+$('bNewPiece').onclick = () => drawNewPiece();
 $('bClosed').onclick = () => { const a = routePts(); if (!routeClosed && a.length && a.length < 3) { toast('닫힌 도형은 점이 3개 이상 필요합니다'); return; } makeRouteLine(!routeClosed, a); toast(routeClosed ? '⭕ 닫힌 도형으로 바꿨습니다 (면적 계산)' : '열린 선으로 바꿨습니다'); };
 $('rName').addEventListener('input', routeChanged);
 // ---------- 🌍 나라 판단(인터넷에 묻지 않음): 앱 안의 세계 나라 경계(단순화, 약 0.005°)로 좌표가 어느 나라인지 ----------
@@ -2260,7 +2288,7 @@ function merge3(B, Lo, Re) {   // B = base 해시, Lo/Re = 레이어 모양
 }
 function uniqLayerName(name, lid) { let n = name, k = 2; while (layers.some(x => x.id !== lid && x.name === n)) n = `${name} (${k++})`; return n; }
 // 맞춘 결과를 이 기기에 넣기
-function applySnap(S) {
+function applyLayerSnap(S) {
   const lid = S.id; let L = layerOf(lid), oldName = L ? L.name : null;
   if (!L) { L = { id: lid, name: uniqLayerName(S.name, lid), color: S.color, visible: true, locked: !!S.locked }; layers.push(L); }
   else Object.assign(L, { name: uniqLayerName(S.name, lid), color: S.color, locked: !!S.locked });
@@ -2339,7 +2367,7 @@ async function syncNow(why) {
         const re = JSON.parse(await gh(`contents/sync/layers/${encodeURIComponent(lid)}.json`, { raw: true }));
         let M = re;
         if (lo) { const r = merge3(B || baseOf(null), lo, re); M = r.M; conflicts += r.conflicts; }
-        syncApplying = true; const { L: LL, oldName } = applySnap(M); syncApplying = false;
+        syncApplying = true; const { L: LL, oldName } = applyLayerSnap(M); syncApplying = false;
         changed.push({ lid, oldName }); got.push(LL.name);
         let sha = rsha;
         const mine = buildSnap(LL);
@@ -3440,9 +3468,10 @@ function initMapControls() {
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
   const bU = mkBtn('↶', '되돌리기', () => undoEdit());
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기 (저장한 노선·GPX 파일은 그대로)', clearMapRoutes);
+  const bN = mkBtn('✂', '새로 시작: 지금 그린 선은 저장하고, 앞 점과 잇지 않은 새 선을 그리기', () => drawNewPiece());
   const bB = mkBtn('⬚', '범위 선택 켜기/끄기: 끌어서 네모 안의 점(고치는 중) 또는 선 고르기 · PC는 Shift + 끌기', () => setBoxMode(!boxMode));
-  box2.append(bD, bU, bB, bX);
-  mapCtl = { bMe, bSv, bGo, bD, bU, bB };
+  box2.append(bD, bN, bU, bB, bX);
+  mapCtl = { bMe, bSv, bGo, bD, bU, bB, bN }; bN.style.display = 'none';
   map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);
   map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
   const cross = document.createElement('div'); cross.id = 'mapCross'; map.getDiv().appendChild(cross);   // 지도 가운데 + 표시

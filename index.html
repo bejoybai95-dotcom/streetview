@@ -125,6 +125,12 @@
   #chipVisit.new { background: rgba(22,128,61,.9); }
   #chipVisit.old { background: rgba(214,104,0,.95); }
   #shotList { position: fixed; inset: 0; z-index: 2147483002; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 12px; }
+  #mergeDlg { position: fixed; inset: 0; z-index: 2147483002; background: rgba(0,0,0,.45); display: none; align-items: center; justify-content: center; padding: 12px; }
+  #mergeDlg .mBox { background: #fff; width: min(460px, 100%); max-height: 100%; overflow: auto; border-radius: 12px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 14px; }
+  #mergeDlg label.mRow { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid #eef0f3; cursor: pointer; }
+  #mergeDlg .mRow i { width: 12px; height: 12px; border-radius: 3px; flex: 0 0 auto; } #mergeDlg .mRow b { flex: 1; font-weight: 600; } #mergeDlg .mRow small { color: #667085; }
+  #mergeDlg input[type=text] { width: 100%; padding: 7px 9px; border: 1px solid #c9d0db; border-radius: 7px; font: inherit; box-sizing: border-box; margin: 4px 0 8px; }
+  #mergeDlg .mWarn { color: #b42318; font-size: 12px; margin: 4px 0; } #mergeDlg .mBtns { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
   #shotList .slBox { background: #fff; width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; border-radius: 12px; padding: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.35); }
   #shotList .slHead { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 8px; }
   #shotList .slHead span { color: #667085; font-size: 13px; flex: 1; }
@@ -292,7 +298,7 @@
           <input type="file" id="gpxIn" accept=".gpx" hidden><input type="file" id="gpxMergeIn" accept=".gpx" multiple hidden></span>
         <div class="row" id="rCtyRow" hidden><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
         <div class="layTitle"><small>(◉ 고른 레이어에 기록·그리기·캡처가 들어감 · ☑ 보이기 · 💾 레이어 저장)</small></div>
-        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새로 그리기">✏️ 그리기</button><button id="bLNew">＋ 새 레이어</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
+        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새로 그리기">✏️ 그리기</button><button id="bLNew">＋ 새 레이어</button><button id="bLMerge" title="여러 레이어를 골라 한 레이어로 합치기">🔗 합치기</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
           <input type="file" id="layIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden></div>
         <div id="rList"></div>
       </details>
@@ -337,6 +343,15 @@
 <button id="shareNow">📤 GPX 공유하기</button>
 <div id="psStamp"><div class="t"><b id="psL1"></b><br><span id="psL2"></span></div><div class="c" id="psCr"></div></div>
 <div id="psTap"></div><div id="psHint">📸 지금 폰 캡처하세요 (전원 + 볼륨 아래) · 끝나면 화면을 누르세요</div>
+<div id="mergeDlg"><div class="mBox">
+  <div style="font-size:16px;font-weight:700;margin-bottom:6px">🔗 레이어 합치기</div>
+  <div style="color:#667085;font-size:12px;margin-bottom:6px">합칠 레이어를 두 개 이상 고르세요. 코스·기록·📷 캡처(사진 파일 포함)가 한 레이어로 모입니다.</div>
+  <div id="mList"></div>
+  <div style="margin-top:8px">합친 레이어 이름 <small style="color:#667085">(고른 레이어 이름이면 그 레이어로, 새 이름이면 새 레이어로)</small></div>
+  <input type="text" id="mName" maxlength="60" autocomplete="off">
+  <div id="mWarn"></div>
+  <div class="mBtns"><button id="mCancel">취소</button><button id="mGo" class="go">🔗 합치기</button></div>
+</div></div>
 <div id="shotList"><div class="slBox">
   <div class="slHead"><b>📋 캡처·기록 목록</b> <span id="slCount"></span><button id="slClose" title="닫기">×</button></div>
   <input id="slSearch" type="search" placeholder="메모·주소·날짜로 찾기 (예: 강가, 일본, 2026-12)" autocomplete="off">
@@ -1953,7 +1968,7 @@ function renderRoutes() {
       const w = await writeLayerFile(L.id, true); toast(w ? `💾 저장: ${w}` : '파일로 저장하지 못했습니다');
     };
     const m = mk('select', { title: '레이어 메뉴' });
-    m.innerHTML = `<option value="">⋯</option><option value="newc">✏️ 이 레이어에 그리기</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">조각별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">다른 레이어에 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
+    m.innerHTML = `<option value="">⋯</option><option value="newc">✏️ 이 레이어에 그리기</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">조각별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">🔗 다른 레이어와 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
     m.onchange = async () => {
       const act = m.value; m.value = '';
       if (act === 'newc') { if (activeLayer !== L.id) setActiveLayer(L.id, true); $('bRNew').click(); return; }
@@ -1966,13 +1981,7 @@ function renderRoutes() {
       else if (act === 'copy') { const w = await writeLayerFile(L.id, true, true); toast(w ? `📄 복사본 저장: ${w}` : '복사본을 저장하지 못했습니다'); }
       else if (act === 'ver') { if (editingDirty() && editLayerId() === L.id) await $('bRSave').onclick({ keep: true }); const where = await saveVersioned(L); toast(`💾 수정본 저장: ${where}`); renderRoutes(); }
       else if (act === 'each') exportEachCourse(L);
-      else if (act === 'merge') {
-        const others = layers.filter(x => x !== L); if (!others.length) return;
-        const v3 = prompt(`'${L.name}'을(를) 어느 레이어에 합칠까요? 번호를 적어 주세요\n${others.map((x, i) => `${i + 1}. ${x.name}`).join('\n')}`, '1'); if (v3 === null) return;
-        const T = others[(+v3 || 0) - 1]; if (!T) return;
-        if (!confirm(`'${L.name}'의 코스·기록·캡처를 모두 '${T.name}'(으)로 옮기고 '${L.name}' 레이어는 없앨까요?\n(코스 폴더의 '${L.name}.gpx' 파일은 그대로 남습니다)`)) return;
-        await mergeLayerInto(L, T); toast(`🔗 '${L.name}' → '${T.name}'에 합쳤습니다`);
-      }
+      else if (act === 'merge') openMergeDlg([L.id]);
       else if (act === 'split') splitLayerByCountry(L);
       else if (act === 'fit') { const pp = [].concat(...mine.map(r => r.pts)); if (pp.length) { const b = new google.maps.LatLngBounds(); pp.forEach(p => b.extend({ lat: p[0], lng: p[1] })); $('oFollow').checked = false; map.fitBounds(b, 40); fsend({ t: 'fit', pts: pp }); } }
       else if (act === 'del') {
@@ -2126,6 +2135,65 @@ async function mergeLayerInto(L, T) {
   delete layerDirty[L.id]; markLayer(T.id);
   await saveLayers(); await DB.setSetting('segMeta', segMeta).catch(() => {}); await DB.setSetting('shots', shots).catch(() => {}); await saveRoutes();
 }
+// 🔗 여러 레이어 합치기 창
+function openMergeDlg(pre) {
+  if (layers.length < 2) { toast('레이어가 하나뿐이라 합칠 것이 없습니다'); return; }
+  const all = allCourses();
+  $('mList').innerHTML = layers.map(L => {
+    const mine = all.filter(r => r.layer === L.id), len = mine.filter(r => !r.closed).reduce((a, r) => a + pathLen(r.pts), 0), area = mine.filter(r => r.closed).reduce((a, r) => a + geArea(r.pts), 0);
+    const nShot = shots.filter(sh => (sh.layer || 'LT') === L.id).length;
+    const info = [len ? fmtLen(len) : '', area ? geFmt(area) + '㎡' : '', nShot ? '📷' + nShot : '', layerDirty[L.id] ? '💾●' : '', L.locked ? '🔒' : '', L.src ? '📂GPX' : ''].filter(Boolean).join(' · ') || '비어 있음';
+    return `<label class="mRow"><input type="checkbox" value="${L.id}"${pre.includes(L.id) ? ' checked' : ''}><i style="background:${L.color}"></i><b>${esc(L.name)}</b><small>${info}</small></label>`;
+  }).join('');
+  $('mName').value = ''; mergeSync(true);
+  $('mergeDlg').style.display = 'flex';
+}
+function mergePicked() { return [...$('mList').querySelectorAll('input:checked')].map(x => layerOf(x.value)).filter(Boolean); }
+function mergeSync(resetName) {
+  const sel = mergePicked();
+  if ((resetName || !$('mName').value.trim()) && sel.length) $('mName').value = sel[0].name;
+  const w = [];
+  if (sel.some(L => L.locked)) w.push('🔒 잠긴 레이어가 들어 있습니다. 합치면 잠금은 합친 레이어 기준을 따릅니다.');
+  if (sel.some(L => L.src)) w.push('📂 GPX로 불러온 레이어가 들어 있습니다. 합치면 원본 모양 그대로의 수정본 저장(v1.0, v1.1…)은 더 할 수 없습니다.');
+  $('mWarn').innerHTML = w.map(x => `<div class="mWarn">⚠ ${x}</div>`).join('');
+  $('mGo').disabled = sel.length < 2; $('mGo').textContent = sel.length < 2 ? '🔗 두 개 이상 고르세요' : `🔗 ${sel.length}개 합치기`;
+}
+$('mList').addEventListener('change', () => mergeSync(false));
+$('bLMerge').onclick = () => openMergeDlg([]);
+$('mCancel').onclick = () => { $('mergeDlg').style.display = 'none'; };
+$('mergeDlg').addEventListener('click', e => { if (e.target.id === 'mergeDlg') $('mergeDlg').style.display = 'none'; });
+$('mGo').onclick = async () => {
+  const sel = mergePicked(); if (sel.length < 2) return;
+  const nn = cleanName($('mName').value) || sel[0].name;
+  const clash = layers.find(x => x.name === nn && !sel.includes(x));
+  if (clash) { alert(`'${nn}'은(는) 고르지 않은 다른 레이어 이름입니다. 다른 이름을 적거나 그 레이어도 고르세요.`); return; }
+  if (sel.some(L => L.locked) && !confirm('🔒 잠긴 레이어도 함께 합칠까요?')) return;
+  if (sel.some(L => L.src) && !confirm('📂 GPX로 불러온 레이어는 합치면 원본 모양 그대로의 수정본 저장을 더 할 수 없습니다. 그래도 합칠까요?')) return;
+  if (!confirm(`${sel.map(L => `· ${L.name}`).join('\n')}\n\n→ '${nn}' 레이어 하나로 합칠까요?\n(합치기 전 레이어 파일은 ${ROUTE_DIR}\\백업 에 남겨 둡니다)`)) return;
+  if (editingDirty()) await $('bRSave').onclick({ keep: true });
+  if (curRoute) endEdit();
+  $('mergeDlg').style.display = 'none';
+  const dir = FS_OK ? await readyDir() : null;
+  if (dir) for (const L of sel) await writeLayerFile(L.id, false, true);   // 합치기 전 상태를 코스\백업 에
+  let T = sel.find(L => L.name === nn);
+  if (!T) T = addLayer(nn, sel[0].color);
+  T.locked = sel.includes(T) ? T.locked : false;
+  const gone = sel.filter(L => L !== T);
+  for (const L of gone) await mergeLayerInto(L, T);
+  if (gone.length) delete T.src;
+  // 사진 파일도 합친 레이어 폴더로
+  let moved = 0, fail = 0;
+  const root = dir ? await capRoot(dir).catch(() => null) : null;
+  for (const sh of shots.filter(sh => (sh.layer || 'LT') === T.id && (sh.dir || '') !== T.name)) {
+    if (root && !sh.phone && sh.inFolder !== false) { if (await moveShotFiles(sh, root, T.name)) moved++; else fail++; }
+    else sh.dir = T.name;
+  }
+  await saveShots();
+  if (dir) for (const L of gone) await removeLayerFile(L.name);
+  markLayer(T.id); await saveLayers(); renderRoutes();
+  if (dir) await writeLayerFile(T.id, false);
+  toast(`🔗 ${sel.length}개 레이어 → '${T.name}'${moved ? ` · 사진 ${moved}장 옮김` : ''}${fail ? ` · ⚠ 사진 ${fail}장은 못 옮김` : ''}`);
+};
 async function splitLayerByCountry(L) {
   const cs = allCourses().filter(r => r.layer === L.id); const groups = {};
   cs.forEach(c => { const k = c.country || '나라 미정'; (groups[k] = groups[k] || []).push(c); });

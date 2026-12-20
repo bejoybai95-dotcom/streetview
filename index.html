@@ -269,9 +269,9 @@
         <label><input type="checkbox" id="oCover"> 스트리트뷰가 있는 길(파란 선) 보기</label>
       </div>
       <details class="route" id="routeBox">
-        <summary>🗂 레이어 · 코스</summary>
+        <summary>🗂 레이어</summary>
         <div id="editBar">
-          <div class="ebHead"><b id="ebTitle">✏️ 편집 중</b><input type="text" id="rName" placeholder="코스 이름" maxlength="60" autocomplete="off">
+          <div class="ebHead"><b id="ebTitle">✏️ 편집 중</b><input type="text" id="rName" maxlength="60" autocomplete="off" hidden>
             <span class="ebStat">거리 <span id="rLen">0m</span> · <span id="rPts">0</span>점<span id="rArea"></span></span></div>
           <div class="row">
             <button id="bDraw" title="그리기 켜기/끄기: 지도를 누르면 점 추가">✏️ 그리기</button>
@@ -281,15 +281,17 @@
             <button id="bUndo" title="되돌리기 (Ctrl+Z)">↶</button><button id="bRedo" title="다시 하기 (Ctrl+Y)">↷</button>
             <button id="bRSave" class="go" title="고친 내용을 레이어에 넣고 편집 끝 (파일은 레이어 💾 / Ctrl+S)">✔ 완료</button>
             <button id="bECancel" title="열기 전 상태로 되돌리고 편집 끝">✖ 취소</button>
-            <button id="bRFollow" title="이 코스를 따라 스트리트뷰 자동 이동">▶ 따라가기</button>
+            <button id="bRFollow" title="이 선을 따라 스트리트뷰 자동 이동">▶ 따라가기</button>
+            <select id="ebMove" title="이 부분을 다른 레이어로 옮기기"><option value="">↪ 다른 레이어로</option></select>
+            <button id="ebDel" title="고치고 있는 이 부분을 레이어에서 지우기">🗑 이 부분 지우기</button>
           </div>
-          <div class="keys">흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 또는 <b>그리기 중 선 위 누르기</b> = 끼워 넣기 · <b>점 누르기</b> = 점 메뉴(지우기·자르기·앞/뒤 지우기) · PC 오른쪽 클릭 = 바로 지우기</div>
+          <div class="keys"><b>지도에서 레이어 선 누르기</b> = 그 부분 고치기 · 흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 또는 <b>그리기 중 선 위 누르기</b> = 끼워 넣기 · <b>점 누르기</b> = 점 메뉴(지우기·자르기·앞/뒤 지우기) · PC 오른쪽 클릭 = 바로 지우기</div>
         </div>
         <span style="display:none"><button id="bGpx"></button><button id="bGpxIn"></button><button id="bGpxMerge"></button><button id="bViewClear"></button>
           <input type="file" id="gpxIn" accept=".gpx" hidden><input type="file" id="gpxMergeIn" accept=".gpx" multiple hidden></span>
-        <div class="row" id="rCtyRow"><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
-        <div class="layTitle">🗂 레이어 <small>(◉ 고른 레이어에 기록·그리기·캡처가 들어감 · ☑ 보이기 · 💾 레이어 저장)</small></div>
-        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새 코스 그리기">✏️ 새 코스</button><button id="bLNew">＋ 새 레이어</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
+        <div class="row" id="rCtyRow" hidden><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
+        <div class="layTitle"><small>(◉ 고른 레이어에 기록·그리기·캡처가 들어감 · ☑ 보이기 · 💾 레이어 저장)</small></div>
+        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새로 그리기">✏️ 그리기</button><button id="bLNew">＋ 새 레이어</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
           <input type="file" id="layIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden></div>
         <div id="rList"></div>
       </details>
@@ -1400,7 +1402,9 @@ function updateEditBar() {
   const on = !!(curRoute || drawing || (routeLine && routePts().length) || rf);
   eb.classList.toggle('on', on);
   const L = layerOf(editLayerId());
-  $('ebTitle').textContent = rf ? '▶ 따라가는 중' : (curRoute ? `${curRoute.kind === 'rec' ? '🔴' : routeClosed ? '⭕' : '✏️'} 편집 중 · ${L ? L.name : ''}` : `✏️ 새 코스 · ${L ? L.name : ''}`);
+  $('ebTitle').innerHTML = (rf ? '▶ 따라가는 중 · ' : curRoute ? '✏️ 고치는 중 · ' : '✏️ 그리는 중 · ') + (L ? `<span style="color:${L.color}">${esc(L.name)}</span> 레이어` : '');
+  $('ebMove').innerHTML = '<option value="">↪ 다른 레이어로</option>' + layers.filter(x => !L || x.id !== L.id).map(x => `<option value="${x.id}">→ ${esc(x.name)}</option>`).join('');
+  $('ebDel').style.display = curRoute && !rf ? '' : 'none'; $('ebMove').style.display = curRoute && !rf && layers.length > 1 ? '' : 'none';
   $('bDraw').classList.toggle('on', drawing); $('bDraw').textContent = drawing ? '✏️ 그리기 켜짐' : '✏️ 그리기';
   $('bDrawDir').textContent = drawFromStart ? '◂ 처음에서' : '끝에서 ▸'; $('bDrawDir').style.display = routeClosed ? 'none' : '';
   $('bSnap').classList.toggle('on', snapOn);
@@ -1411,6 +1415,20 @@ function endEdit() {
   curRoute = null; $('rName').value = ''; setDrawing(false);
   histMute = true; setRoutePath([], false); histMute = false; resetHist(); renderRoutes();
 }
+$('ebMove').onchange = async () => {
+  const to = $('ebMove').value; $('ebMove').value = ''; if (!to || !curRoute) return;
+  if (editingDirty()) await $('bRSave').onclick({ keep: true });
+  const r = curRoute, from = r.layer, nn = uniqueName(layerOf(to).name, to, r.id);
+  if (r.kind === 'rec') { Object.assign(segMeta[r.seg], { layer: to, name: nn }); saveSegMeta(); }
+  else Object.assign(routes.find(q => q.id === r.id), { layer: to, name: nn, updated: Date.now() });
+  await saveRoutes(); markLayer(from); markLayer(to); endEdit(); toast(`↪ 이 부분을 '${layerOf(to).name}' 레이어로 옮겼습니다`);
+};
+$('ebDel').onclick = async () => {
+  const r = curRoute; if (!r) return;
+  if (!confirm(`'${layerOf(r.layer).name}' 레이어에서 이 부분(${r.closed ? geFmt(geArea(r.pts)) + '㎡' : fmtLen(pathLen(r.pts))})을 지울까요?\n(되돌리려면 지우기 전 레이어 파일을 다시 읽어야 합니다)`)) return;
+  if (r.kind === 'rec') { segMeta[r.seg].del = true; saveSegMeta(); } else routes = routes.filter(x => x.id !== r.id);
+  await saveRoutes(); markLayer(r.layer); endEdit(); toast('🗑 이 부분을 지웠습니다 · 파일은 레이어 💾');
+};
 $('bECancel').onclick = () => { if (editingDirty() && !confirm('고친 내용을 버리고 편집을 끝낼까요?')) return; endEdit(); toast('✖ 편집을 취소했습니다'); };
 $('bRNew').onclick = () => {
   if (routePts().length && !confirm('지금 노선을 지우고 새 노선을 시작할까요?\n(저장하지 않은 점은 사라집니다)')) return;
@@ -1882,7 +1900,7 @@ function openCourse(r, force) {
   if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
   resetHist();
   const L = layerOf(r.layer);
-  toast(`${r.kind === 'rec' ? '🔴' : '✏️'} '${r.name}' 열기 · ${L ? L.name : ''} 레이어${L && L.locked ? ' (🔒 잠김: 고쳐도 저장 안 됨)' : ''}`);
+  toast(`✏️ '${L ? L.name : ''}' 레이어 고치기${L && L.locked ? ' (🔒 잠김: 고쳐도 저장 안 됨)' : ''} · 다 고치면 ✔ 완료`);
 }
 // 레이어 패널
 function renderRoutes() {
@@ -1912,9 +1930,10 @@ function renderRoutes() {
     const c = mk('input', { type: 'color', value: L.color, title: '색' });
     c.onchange = async () => { L.color = c.value; await saveLayers(); renderRoutes(); markLayer(L.id); };
     const nRec = mine.filter(r => r.kind === 'rec').length, nDraw = mine.length - nRec;
-    const t = mk('span', { className: 'lname', textContent: `${isOpen ? '▾' : '▸'} ${L.locked ? '🔒 ' : ''}${L.name}`, title: '눌러서 코스 목록 펼치기/접기' });
-    t.onclick = () => { const o = opened || layers.filter(x => x.id !== 'LT').map(x => x.id); const nx = isOpen ? o.filter(x => x !== L.id) : o.concat(L.id); lsSet('svt_lopen', JSON.stringify(nx)); renderRoutes(); };
-    const cnt = mk('small', { className: 'lcnt', textContent: [nRec ? `🔴${nRec}` : '', nDraw ? `✏️${nDraw}` : '', nShot ? `📷${nShot}` : ''].filter(Boolean).join(' ') || '비어 있음' });
+    const t = mk('span', { className: 'lname', textContent: `${L.locked ? '🔒 ' : ''}${L.name}`, title: '눌러서 지도에서 이 레이어 전체 보기 · 고치려면 지도에서 선을 누르세요' });
+    t.onclick = () => { m.value = 'fit'; m.onchange(); };
+    const lenM = mine.filter(r => !r.closed).reduce((a2, r) => a2 + pathLen(r.pts), 0), areaM = mine.filter(r => r.closed).reduce((a2, r) => a2 + geArea(r.pts), 0);
+    const cnt = mk('small', { className: 'lcnt', textContent: [lenM ? fmtLen(lenM) : '', areaM ? geFmt(areaM) + '㎡' : '', nShot ? `📷${nShot}` : ''].filter(Boolean).join(' · ') || '비어 있음', title: `조각 ${mine.length}개 (기록 ${nRec} · 그림 ${nDraw})` });
     const s = mk('button', { id: 'ls_' + L.id, className: 'lsave' });
     s.onclick = async () => {
       if (editingDirty() && editLayerId() === L.id) { await $('bRSave').onclick({ keep: true }); }
@@ -1922,7 +1941,7 @@ function renderRoutes() {
       const w = await writeLayerFile(L.id, true); toast(w ? `💾 저장: ${w}` : '파일로 저장하지 못했습니다');
     };
     const m = mk('select', { title: '레이어 메뉴' });
-    m.innerHTML = `<option value="">⋯</option><option value="newc">＋ 이 레이어에 새 코스</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">코스별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">다른 레이어에 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
+    m.innerHTML = `<option value="">⋯</option><option value="newc">✏️ 이 레이어에 그리기</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">조각별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">다른 레이어에 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
     m.onchange = async () => {
       const act = m.value; m.value = '';
       if (act === 'newc') { if (activeLayer !== L.id) setActiveLayer(L.id, true); $('bRNew').click(); return; }
@@ -1959,7 +1978,6 @@ function renderRoutes() {
       }
     };
     row.append(a, v, c, t, cnt, s, m); box.appendChild(row);
-    if (isOpen) cs.forEach(r => addRouteRow(box, r));
   });
   drawLayerLines(); renderLayerStatus();
 }
@@ -2165,14 +2183,14 @@ $('bRSave').onclick = async (ev) => {
   if (a.length < (routeClosed ? 3 : 2)) { toast(routeClosed ? '닫힌 도형은 점이 3개 이상 필요합니다' : '점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
   const lid = editLayerId(), L = layerOf(lid);
   if (L && L.locked) { toast(`🔒 '${L.name}' 레이어는 잠겨 있습니다 (레이어 ⋯ 메뉴에서 잠금 풀기)`); return; }
-  const name = uniqueName(cleanName($('rName').value) || `노선 ${today()}`, lid, curRoute && curRoute.id);
+  const name = uniqueName(cleanName($('rName').value) || (L ? L.name : `노선 ${today()}`), lid, curRoute && curRoute.id);
   $('rName').value = name;
   const country = (curRoute && curRoute.country) || countryAt(a[0][0], a[0][1]) || cleanName($('countryIn').value) || null;
   if (curRoute && curRoute.kind === 'rec') { Object.assign(segMeta[curRoute.seg], { pts: a, name, country }); await DB.setSetting('segMeta', segMeta).catch(() => {}); curRoute = recCourse(curRoute.seg); }
   else if (curRoute) { const x = routes.find(q => q.id === curRoute.id) || curRoute; Object.assign(x, { name, pts: a, country, closed: routeClosed, updated: Date.now() }); if (!routes.includes(x)) routes.push(x); curRoute = x; }
   else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, closed: routeClosed, layer: lid, updated: Date.now() }; routes.push(curRoute); }
   await saveRoutes(); routeChanged(); markLayer(lid);
-  toast(`✔ '${name}' → '${L.name}' 레이어 · ${country || '나라 미정'} (${routeClosed ? geFmt(geArea(a)) + '㎡' : fmtLen(pathLen(a))}) · 파일은 레이어 💾 또는 Ctrl+S`);
+  toast(`✔ '${L.name}' 레이어에 넣었습니다 (${routeClosed ? geFmt(geArea(a)) + '㎡' : fmtLen(pathLen(a))}) · 파일은 레이어 💾 또는 Ctrl+S`);
   if (!keepOpen) endEdit();
 };
 // 📂 코스 폴더 다시 읽기: 코스\*.gpx = 레이어 파일. (예전 방식 코스\나라\*.gpx 도 읽음)

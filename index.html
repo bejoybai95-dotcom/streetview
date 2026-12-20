@@ -599,6 +599,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
+const APP_VER = '2026-12-20b';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -609,7 +610,7 @@ function openFloat() {
   if (!FCH) { toast('이 브라우저는 지도 따로 띄우기를 지원하지 않습니다 (크롬·엣지를 쓰세요)'); return; }
   if (floatWin && !floatWin.closed) { floatWin.focus(); return; }
   const w = Math.min(1100, Math.round(screen.availWidth * 0.6)), h = Math.min(900, Math.round(screen.availHeight * 0.85));
-  floatWin = window.open(location.pathname + '?float=map', 'svtFloatMap', `popup=yes,width=${w},height=${h}`);
+  floatWin = window.open(location.pathname + '?float=map&v=' + APP_VER, 'svtFloatMap', `popup=yes,width=${w},height=${h}`);   // v= : 본 창과 같은 판으로 (예전 판이 남아 있지 않게)
   if (!floatWin) { toast('새 창이 막혔습니다 · 주소창 오른쪽의 팝업 차단 아이콘에서 "항상 허용"을 눌러 주세요'); return; }
   document.body.classList.add('noSide');
   toast('🪟 지도를 새 창으로 띄웠습니다 · 그 창을 다른 모니터로 끌어다 놓으세요 (메뉴: ☰ · 다시 붙이기: 🗺)');

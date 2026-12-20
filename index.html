@@ -100,6 +100,7 @@
   #chipHere:empty, .country[hidden] { display: none !important; }
   #chipPoi:empty { display: none; } #chipPoi { pointer-events: auto; cursor: pointer; background: rgba(93,64,55,.88); }
   #poiCard { display: none; position: absolute; top: 56px; left: 12px; z-index: 6; width: min(330px, calc(100% - 80px)); max-height: 60%; overflow: auto; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 13px; line-height: 1.5; color: #222; }
+  .poiBox { font-size: 13px; line-height: 1.5; color: #222; max-width: 300px; } .poiBox b { font-size: 15px; } .poiBox .pcBody { margin: 6px 0; } .poiBox img { float: right; max-width: 96px; max-height: 96px; margin: 0 0 4px 8px; border-radius: 6px; } .poiBox .pcBtns { display: flex; gap: 8px; align-items: center; clear: both; } .poiBox .pcBtns a { color: #1a73e8; } .poiBox .pcX { float: right; border: 0; background: none; font-size: 15px; cursor: pointer; }
   #poiCard b { font-size: 15px; } #poiCard .pcX { float: right; border: 0; background: none; font-size: 15px; cursor: pointer; }
   #poiCard .pcBody { margin: 6px 0; } #poiCard img { float: right; max-width: 96px; max-height: 96px; margin: 0 0 4px 8px; border-radius: 6px; }
   #poiCard .pcBtns { display: flex; gap: 8px; align-items: center; clear: both; } #poiCard .pcBtns a { color: #1a73e8; }
@@ -655,7 +656,7 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
   if (!FCH) return;
   FCH.onmessage = ({ data: m }) => {
     if (!m || !pano) return;
-    if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); fstate(); if (!floatWin) document.body.classList.add('noSide'); }
+    if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); fstate(); poiSendAll(); if (!floatWin) document.body.classList.add('noSide'); }
     else if (m.t === 'go') { teleport = true; pano.setPosition({ lat: m.lat, lng: m.lng }); }
     else if (m.t === 'rAdd') addDrawPoint(new google.maps.LatLng(m.lat, m.lng));
     else if (m.t === 'rPath') setRoutePath(m.pts);
@@ -767,6 +768,8 @@ async function initFloat() {
   FCH.onmessage = ({ data: m }) => {
     if (!m) return;
     if (m.t === 'pos') { const ll = { lat: m.lat, lng: m.lng }; posMarker.setPosition(ll); const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); if ($('fFollow').checked) map.panTo(ll); }
+    else if (m.t === 'poi') { poiOn = m.on; m.list.forEach(o => { if (!poiAll.has(o.id)) { poiAll.set(o.id, o); poiAddMarker(o); } }); }
+    else if (m.t === 'poiOn') { poiOn = m.on; poiMk.forEach(mk => mk.setMap(m.on ? map : null)); if (!m.on && poiIw) poiIw.close(); }
     else if (m.t === 'h') { const ic = posMarker.getIcon(); ic.rotation = m.h; posMarker.setIcon(ic); }
     else if (m.t === 'pt') { pts.push(m.p); addToTrail(m.p); }
     else if (m.t === 'set') { if (m.k === 'shots') drawShots(); else if (m.k === 'layers' || m.k === 'segMeta') loadLay().then(() => { drawAllTrails(); drawShots(); }); }
@@ -796,7 +799,7 @@ function poiQuery(lat, lng) {
 }
 function setPoiOn(on) {
   poiOn = on; lsSet('svt_poi', on ? '1' : '0'); $('bPanoPoi').classList.toggle('on', on);
-  poiMk.forEach(m => m.setMap(on ? map : null)); if (!on) { $('chipPoi').textContent = ''; $('poiCard').style.display = 'none'; }
+  poiMk.forEach(m => m.setMap(on ? map : null)); fsend({ t: 'poiOn', on }); if (poiIw && !on) poiIw.close(); if (!on) { $('chipPoi').textContent = ''; $('poiCard').style.display = 'none'; }
   toast(on ? '📜 역사 명소 표시 켬 (지도에 📜 · 가까이 가면 이름표)' : '📜 역사 명소 표시 끔');
   if (on) { poiLast = null; poiCheck(); }
 }
@@ -809,13 +812,14 @@ async function poiCheck() {
   try {
     const res = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(poiQuery(lat, lng)), { headers: { Accept: 'application/sparql-results+json' } });
     if (!res.ok) throw new Error('wikidata ' + res.status);
-    const js = await res.json();
+    const js = await res.json(), fresh = [];
     js.results.bindings.forEach(b => {
       const id = b.item.value.split('/').pop(); if (poiAll.has(id)) return;
       const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.loc.value); if (!m) return;
       const o = { id, lat: +m[2], lng: +m[1], name: (b.koT && b.koT.value) || b.itemLabel.value, ko: b.koT && b.koT.value, en: b.enT && b.enT.value, heri: !!b.heri && b.heri.value === 'true' };
-      poiAll.set(id, o); poiAddMarker(o);
+      poiAll.set(id, o); poiAddMarker(o); fresh.push(o);
     });
+    if (fresh.length) fsend({ t: 'poi', on: poiOn, list: fresh });
     if (poiMk.size > 400) [...poiMk.keys()].slice(0, poiMk.size - 400).forEach(k => { poiMk.get(k).setMap(null); poiMk.delete(k); });
     poiNear(lat, lng);
   } catch (e) { console.warn('📜', e); poiLast = null; }
@@ -825,7 +829,7 @@ function poiAddMarker(o) {
   if (!map) return;
   const mk = new google.maps.Marker({ map: poiOn ? map : null, position: { lat: o.lat, lng: o.lng }, zIndex: 40, title: o.name,
     icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#fff8e1', fillOpacity: .95, strokeColor: '#8d6e63', strokeWeight: 1.5 }, label: { text: '📜', fontSize: '12px' } });
-  mk.addListener('click', () => poiOpen(o));
+  mk.addListener('click', () => poiOpenMap(o));
   poiMk.set(o.id, mk);
 }
 let poiChipT = 0, poiChipUntil = 0;
@@ -838,20 +842,34 @@ function poiNear(lat, lng) {
   const c = $('chipPoi'); c.textContent = `📜 ${best.o.name} · ${Math.round(best.d / 10) * 10}m`; c.onclick = () => poiOpen(best.o);
   poiChipUntil = Date.now() + 8000; clearTimeout(poiChipT); poiChipT = setTimeout(() => { c.textContent = ''; }, 8000);
 }
-async function poiOpen(o) {
-  const card = $('poiCard'); card.style.display = 'block';
+// 요약 카드 내용 (스트리트뷰 쪽 카드와 지도 말풍선이 같이 씀)
+function poiBuild(o, onClose) {
   const lang = o.ko ? 'ko' : 'en', title = o.ko || o.en, wurl = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
-  card.innerHTML = `<button class="pcX" title="닫기">✖</button><b>📜 ${esc(o.name)}</b>${o.heri ? ' <small>🏛 문화유산</small>' : ''}<div class="pcBody">불러오는 중…</div>
+  const el = document.createElement('div'); el.className = 'poiBox';
+  el.innerHTML = `${onClose ? '<button class="pcX" title="닫기">✖</button>' : ''}<b>📜 ${esc(o.name)}</b>${o.heri ? ' <small>🏛 문화유산</small>' : ''}<div class="pcBody">불러오는 중…</div>
     <div class="pcBtns"><button class="pcGo">▶ 가 보기</button><a href="${wurl}" target="_blank" rel="noopener">📖 위키백과${lang === 'en' ? ' (영어)' : ''}</a></div>`;
-  card.querySelector('.pcX').onclick = () => { card.style.display = 'none'; };
-  card.querySelector('.pcGo').onclick = () => { teleport = true; pano.setPosition({ lat: o.lat, lng: o.lng }); card.style.display = 'none'; };
-  try {
-    const r = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
-    const j = await r.json();
-    const ex = (j.extract || '').split(/(?<=[.。!?])\s/).slice(0, 3).join(' ');
-    card.querySelector('.pcBody').innerHTML = `${j.thumbnail ? `<img src="${esc(j.thumbnail.source)}" alt="">` : ''}${esc(ex) || '요약이 없습니다.'}`;
-  } catch (e) { card.querySelector('.pcBody').textContent = '요약을 불러오지 못했습니다. 📖 위키백과를 눌러 보세요.'; }
+  if (onClose) el.querySelector('.pcX').onclick = onClose;
+  el.querySelector('.pcGo').onclick = () => {
+    if (FLOAT) fsend({ t: 'go', lat: o.lat, lng: o.lng }); else { teleport = true; pano.setPosition({ lat: o.lat, lng: o.lng }); }
+    if (onClose) onClose(); if (poiIw) poiIw.close();
+  };
+  (async () => {
+    try {
+      if (!o.sum) { const r = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`); const j = await r.json(); o.sum = { ex: (j.extract || '').split(/(?<=[.。!?])\s/).slice(0, 3).join(' '), img: j.thumbnail && j.thumbnail.source }; }
+      el.querySelector('.pcBody').innerHTML = `${o.sum.img ? `<img src="${esc(o.sum.img)}" alt="">` : ''}${esc(o.sum.ex) || '요약이 없습니다.'}`;
+    } catch (e) { el.querySelector('.pcBody').textContent = '요약을 불러오지 못했습니다. 📖 위키백과를 눌러 보세요.'; }
+  })();
+  return el;
 }
+function poiOpen(o) {   // 스트리트뷰 위 이름표를 눌렀을 때: 스트리트뷰 쪽 카드
+  const card = $('poiCard'); card.innerHTML = ''; card.appendChild(poiBuild(o, () => { card.style.display = 'none'; })); card.style.display = 'block';
+}
+let poiIw = null;
+function poiOpenMap(o) {   // 지도의 📜 를 눌렀을 때: 그 자리 말풍선
+  if (!poiIw) poiIw = new google.maps.InfoWindow({ maxWidth: 320 });
+  poiIw.setContent(poiBuild(o, null)); poiIw.setPosition({ lat: o.lat, lng: o.lng }); poiIw.open({ map });
+}
+const poiSendAll = () => fsend({ t: 'poi', on: poiOn, list: [...poiAll.values()].map(o => ({ ...o, sum: undefined })) });
 // 📍 지금 위치 표시 (나라_도시 자동)
 let hereT = null;
 function updHere() {

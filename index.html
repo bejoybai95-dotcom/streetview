@@ -250,7 +250,7 @@
       <div class="drive">
         <button id="bDrive">▶ 자동 전진</button>
         <button id="bSlow" title="느리게 (End)">🐢</button>
-        <span id="speed">1.0초</span>
+        <span id="speed">2.0초</span>
         <button id="bFast" title="빠르게 (Home)">🐇</button>
         <button id="bShot" title="지금 화면 캡처 (C)">📷</button>
         <button id="bLayout" title="스트리트뷰·지도 배치 바꾸기">⇆</button>
@@ -472,7 +472,7 @@ else {
 
 // ---------- 본 화면 ----------
 let teleport = true;   // 다음 위치 변화가 순간이동(지도 클릭·검색 등)이면 true → 선을 끊음
-let map, pano, coverage, posMarker, segLines = new Map(), interval = 1000, driveTimer = null, turnAnim = null, lastPanoId = null;
+let map, pano, coverage, posMarker, segLines = new Map(), interval = 2000, driveTimer = null, turnAnim = null, lastPanoId = null;
 
 window.initApp = async function () {
   if (FLOAT) return initFloat();

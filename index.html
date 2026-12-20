@@ -628,7 +628,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-21e';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-21f';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -681,7 +681,8 @@ function fstate() {
     fsend({ t: 'mstate', route: { pts: routeLine ? routePts() : [], drawing, closed: routeClosed },
       view: viewSegs.map(g => ({ name: g.name, pts: g.pts })),
       ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null,
-      le: layerEd ? { lid: layerEd.lid, color: (layerOf(layerEd.lid) || {}).color, name: (layerOf(layerEd.lid) || {}).name, n: layerEd.hist.length, items: layerEd.items.map(it => ({ pts: it.poly.getPath().getArray().map(q => [q.lat(), q.lng()]), closed: !!it.c.closed })) } : null,
+      sl: selLines.slice(), rsel: [...selIdx],
+      le: layerEd ? { sel: [...layerEd.sel], lid: layerEd.lid, color: (layerOf(layerEd.lid) || {}).color, name: (layerOf(layerEd.lid) || {}).name, n: layerEd.hist.length, items: layerEd.items.map(it => ({ pts: it.poly.getPath().getArray().map(q => [q.lat(), q.lng()]), closed: !!it.c.closed })) } : null,
       dr: drawing ? { name: (layerOf(editLayerId()) || {}).name, color: (layerOf(editLayerId()) || {}).color } : null,
       layers: layers.filter(L => L.visible && !(layerEd && layerEd.lid === L.id)).map(L => ({ color: L.color, w: LW(L), courses: routes.filter(r => r.layer === L.id && !(curRoute && r.id === curRoute.id) && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts, closed: !!r.closed })) })),
       edDirty: routeLine ? editingDirty() : false, curId: curRoute ? curRoute.id : null });
@@ -714,10 +715,21 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     else if (m.t === 'geSet' && GE.shapes[m.si]) { GE.shapes[m.si].pts = m.pts; geCommit(); GE_draw(); }
     else if (m.t === 'geUndo') geUndo();
     else if (m.t === 'leStart') { if (!layerEd) layerEdStart(activeLayer); }
+    else if (m.t === 'box') boxMain(m.bx, m.add);
+    else if (m.t === 'leDelSel') leDelSel();
+    else if (m.t === 'leClrSel') { if (layerEd) { layerEd.sel.clear(); leShowSel(); updateBanner(); fstate(); } }
     else if (m.t === 'leDone') leFinish(true);
     else if (m.t === 'leCancel') leFinish(false);
     else if (m.t === 'leUndo') leUndo();
-    else if (m.t === 'leSet' && layerEd && layerEd.items[m.i]) { const pa = layerEd.items[m.i].poly.getPath(); layerEd.mute = true; pa.clear(); m.pts.forEach(q => pa.push(new google.maps.LatLng(q[0], q[1]))); layerEd.mute = false; leRec(); fstate(); }
+    else if (m.t === 'leSet' && layerEd && layerEd.items[m.i]) {
+      const pa = layerEd.items[m.i].poly.getPath(), old = pa.getArray().map(q => [q.lat(), q.lng()]);
+      let mv = null;   // 지도 창에서 고른 점 하나를 끌었으면 나머지 고른 점도 같이
+      if (old.length === m.pts.length && layerEd.sel.size > 1) { const ch = old.map((q, v) => (Math.abs(q[0] - m.pts[v][0]) + Math.abs(q[1] - m.pts[v][1]) > 1e-9 ? v : -1)).filter(v => v >= 0); if (ch.length === 1 && layerEd.sel.has(m.i + ':' + ch[0])) mv = { v: ch[0], d: [m.pts[ch[0]][0] - old[ch[0]][0], m.pts[ch[0]][1] - old[ch[0]][1]] }; }
+      else if (old.length !== m.pts.length && layerEd.sel.size) layerEd.sel.clear();
+      layerEd.mute = true; pa.clear(); m.pts.forEach(q => pa.push(new google.maps.LatLng(q[0], q[1])));
+      if (mv) leMoveSel(m.i + ':' + mv.v, mv.d);
+      layerEd.mute = false; leRec(); leShowSel(); fstate();
+    }
     else if (m.t === 'drNew') drawNewPiece();
     else if (m.t === 'drCancel') { endEdit(); toast('✖ 그리기를 취소했습니다'); }
     else if (m.t === 'openCourse') openCourse(courseById(m.id), true);
@@ -763,7 +775,7 @@ async function initFloat() {
     else if (!st.edDirty || confirm('본 창에서 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) fsend({ t: 'openCourse', id });
   };
   // 본 창의 지도 작업을 여기서 그대로: 파란 노선 그리기·고치기, 보라색 선 고르기·지우기, GPX 편집 도형 고치기
-  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [], flay = [], fle = [], fleMenu = null;
+  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [], flay = [], fle = [], fleMenu = null, fsel = [];
   const LLs = a => a.map(p => ({ lat: p[0], lng: p[1] }));
   const render = () => {
     if (rl) rl.setMap(null);
@@ -792,6 +804,7 @@ async function initFloat() {
         if (st.route.drawing) fsend({ t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() });
         else if (!st.edDirty || confirm('본 창에서 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) fsend({ t: 'openCourse', id: c.id });
       });
+      pl.__cid = c.id; pl.__w = po.strokeWeight; pl.__o = 0.75;
       return pl;
     })));
     fge.forEach(o => o.setMap(null)); fge = [];
@@ -807,6 +820,13 @@ async function initFloat() {
       const delV = e => { if (e.vertex == null) return; if (pa.getLength() <= (sh.closed ? 3 : 2)) { alert('점이 더 적어질 수는 없습니다'); return; } pa.removeAt(e.vertex); };
       shp.addListener('click', delV); shp.addListener('rightclick', delV);
     });
+    // ⬚ 본 창에서 고른 선·점을 여기서도 보이게
+    selLines = st.sl || []; hiliteLines();
+    { const S = new Set(selLines); flay.forEach(pl => { const on = S.has(pl.__cid); pl.setOptions({ strokeWeight: on ? Math.max(8, pl.__w + 4) : pl.__w, strokeOpacity: on ? 1 : pl.__o, zIndex: on ? 30 : 14 }); }); }
+    fsel.forEach(mk => mk.setMap(null)); fsel = [];
+    const selDot = q => fsel.push(new google.maps.Marker({ map, position: { lat: q[0], lng: q[1] }, clickable: false, zIndex: 950, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: '#e8590c', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1.5 } }));
+    (st.rsel || []).forEach(v => { const q = st.route.pts[v]; if (q) selDot(q); });
+    if (st.le) (st.le.sel || []).slice(0, 1500).forEach(k => { const [i, v] = k.split(':').map(Number), it = st.le.items[i], q = it && it.pts[v]; if (q) selDot(q); });
     // 🔧 레이어 고치기: 본 창의 고치기 선을 여기서 끌어 옮김
     fle.forEach(o => o.setMap(null)); fle = [];
     const leNow = st.le ? st.le.lid : null, leWas = layerEd ? layerEd.lid : null;
@@ -834,7 +854,9 @@ async function initFloat() {
     const sp = h => Object.assign(document.createElement('span'), { className: 'dbT', innerHTML: h });
     if (st.le) {
       fban.className = 'on ed';
-      fban.append(sp(`🔧 <b style="color:${st.le.color}">${esc(st.le.name || '')}</b> 고치는 중 · 점을 끌어 옮기세요${st.le.n ? ` · 고친 곳 ${st.le.n}` : ''}`), fb('✔ 수정 완료', { t: 'leDone' }, 'go'), fb('↶', { t: 'leUndo' }), fb('✖ 취소', { t: 'leCancel' }));
+      fban.append(sp(`🔧 <b style="color:${st.le.color}">${esc(st.le.name || '')}</b> 고치는 중 · 점을 끌어 옮기세요${st.le.n ? ` · 고친 곳 ${st.le.n}` : ''}`), fb('✔ 수정 완료', { t: 'leDone' }, 'go'), fb('↶', { t: 'leUndo' }));
+      const xb = document.createElement('button'); xb.textContent = boxMode ? '⬚ 범위 선택 켜짐' : '⬚ 범위 선택'; xb.onclick = ev => { ev.stopPropagation(); setBoxMode(!boxMode); render(); }; fban.append(xb, fb('✖ 취소', { t: 'leCancel' }));
+      if ((st.le.sel || []).length) fban.append(sp(`🟠 ${st.le.sel.length}개 고름`), fb('🗑 고른 점 지우기', { t: 'leDelSel' }), fb('선택 풀기', { t: 'leClrSel' }));
     } else if (dr && st.dr) {
       const a = st.route.pts;
       fban.className = 'on';
@@ -847,6 +869,8 @@ async function initFloat() {
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => fsend({ t: 'draw', on: !st.route.drawing }));
   const bU = mkBtn('↶', '되돌리기 (GPX 편집 중이면 편집 되돌리기)', () => fsend({ t: st.le ? 'leUndo' : st.ge ? 'geUndo' : 'rUndo' }));
   const bE = mkBtn('🔧', '고치기: ◉ 레이어의 선을 모두 고치기 (점을 끌어 옮기기) · 다시 누르면 수정 완료', () => fsend({ t: st.le ? 'leDone' : 'leStart' }));
+  const bB = mkBtn('⬚', '범위 선택 켜기/끄기: 끌어서 네모 안의 점(🔧 고치는 중) 또는 선 고르기 · PC는 Shift + 끌기', () => setBoxMode(!boxMode)); window.__fbB = bB;
+  window.__boxHandler = (bx, add) => fsend({ t: 'box', bx, add });
   const fban = document.createElement('div'); fban.id = 'drawBanner'; map.controls[google.maps.ControlPosition.TOP_CENTER].push(fban);
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기', () => {
     const blue = st.route.pts.length, purple = st.view.length;
@@ -855,7 +879,7 @@ async function initFloat() {
   });
   const bI = mkBtn('🏷', '지도 위 가게·명소 로고 누르기 켜기/끄기', () => { iconsOn = !iconsOn; lsSet('svt_icons', iconsOn ? '1' : '0'); map.setOptions({ clickableIcons: iconsOn }); bI.classList.toggle('on', iconsOn); if (!iconsOn) $('placeCard').style.display = 'none'; fsend({ t: 'icons', on: iconsOn }); });
   iconsOn = lsGet('svt_icons') !== '0'; bI.classList.toggle('on', iconsOn);
-  box2.append(bD, bE, bU, bI, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
+  box2.append(bD, bE, bU, bB, bI, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2); initBoxSelect();
   drawShots(); render();
   map.addListener('click', e => {
     if (e.placeId) { e.stop(); if (!st.route.drawing) { openPlaceCard(e); return; } }   // 🏷 로고: 이 창에서도 장소 카드
@@ -1920,10 +1944,10 @@ async function cutCourse(v) {
 // ---------- ⬚ 범위 선택: 고치는 중이면 점, 아니면 선(조각) ----------
 let boxMode = false, selIdx = new Set(), selPrev = null, selMk = [], selLines = [], selOp = false, selMoving = false, boxJust = 0;
 function setBoxMode(on) {
-  boxMode = on; if (mapCtl && mapCtl.bB) mapCtl.bB.classList.toggle('on', on);
+  boxMode = on; if (mapCtl && mapCtl.bB) mapCtl.bB.classList.toggle('on', on); if (window.__fbB) window.__fbB.classList.toggle('on', on);
   map.setOptions({ draggableCursor: on ? 'crosshair' : (drawing ? 'crosshair' : null), draggable: !on, gestureHandling: on ? 'none' : 'greedy' });   // 켜 있는 동안 끌기 = 네모 (폰 손가락도)
   map.getDiv().style.touchAction = on ? 'none' : '';
-  toast(on ? '⬚ 범위 선택: 지도를 끌어 네모를 그리세요 (고치는 중엔 점, 아닐 땐 선) · ⬚ 다시 누르면 끔' : '⬚ 범위 선택 끔');
+  toast(on ? '⬚ 범위 선택: 지도를 끌어 네모를 그리세요 (🔧 고치는 중엔 점, 아닐 땐 선) · ⬚ 다시 누르면 끔 · PC는 Shift + 끌기도 됨' : '⬚ 범위 선택 끔');
 }
 function pxToLL(x, y) {
   const b = map.getBounds && map.getBounds(); if (!b) return null;
@@ -1938,6 +1962,7 @@ function makeBox(x0, y0, x1, y1) {
   return { n: a[0], s: c[0], w: a[1], e: c[1] };
 }
 const inBox = (p, bx) => p[0] <= bx.n && p[0] >= bx.s && (bx.w <= bx.e ? (p[1] >= bx.w && p[1] <= bx.e) : (p[1] >= bx.w || p[1] <= bx.e));
+function boxMain(bx, add) { if (layerEd) lePick(bx, add); else if (editingNow()) selectPoints(bx, add); else selectLines(bx, add); }
 function editingNow() { return !!(routeLine && (curRoute || drawing || routePts().length)); }
 function initBoxSelect() {
   const el = map.getDiv(); let st = null, rect = null;
@@ -1959,7 +1984,7 @@ function initBoxSelect() {
     if (!boxMode) map.setOptions({ draggable: true, gestureHandling: 'greedy' }); boxJust = Date.now();
     if (Math.abs(x - s0.x) < 6 && Math.abs(y - s0.y) < 6) return;
     const bx = makeBox(s0.x, s0.y, x, y); if (!bx) return;
-    if (editingNow()) selectPoints(bx, s0.add); else selectLines(bx, s0.add);
+    (window.__boxHandler || boxMain)(bx, s0.add);
   };
   el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
   el.addEventListener('click', e => { if (Date.now() - boxJust < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -2170,7 +2195,8 @@ function updateBanner() {
     const L = layerOf(layerEd.lid);
     b.className = 'on ed';
     b.append(Object.assign(document.createElement('span'), { className: 'dbT', innerHTML: `🔧 <b style="color:${L ? L.color : '#e8590c'}">${esc(L ? L.name : '')}</b> 고치는 중 · 점을 끌어 옮기세요${layerEd.hist.length ? ` · 고친 곳 ${layerEd.hist.length}` : ''}` }),
-      mk('✔ 수정 완료', () => leFinish(true), 'go'), mk('↶', leUndo), mk('✖ 취소', () => leFinish(false)));
+      mk('✔ 수정 완료', () => leFinish(true), 'go'), mk('↶', leUndo), mk(boxMode ? '⬚ 범위 선택 켜짐' : '⬚ 범위 선택', () => { setBoxMode(!boxMode); updateBanner(); }), mk('✖ 취소', () => leFinish(false)));
+    if (layerEd.sel.size) b.append(Object.assign(document.createElement('span'), { className: 'dbT', textContent: `🟠 ${layerEd.sel.size}개 고름` }), mk('🗑 고른 점 지우기', leDelSel), mk('선택 풀기', () => { layerEd.sel.clear(); leShowSel(); updateBanner(); fstate(); }));
   } else if (drawing) {
     const L = layerOf(editLayerId()), a = routePts();
     b.className = 'on';
@@ -2189,7 +2215,48 @@ function leUndo() {
   if (!layerEd) return; if (!layerEd.hist.length) { toast('되돌릴 것이 없습니다'); return; }
   const sn = layerEd.hist.pop(), arr = JSON.parse(sn); layerEd.mute = true;
   layerEd.items.forEach((it, i) => { const pa = it.poly.getPath(); pa.clear(); arr[i].forEach(p => pa.push(new google.maps.LatLng(p[0], p[1]))); });
-  layerEd.mute = false; layerEd.last = sn; updateBanner(); fstate();
+  layerEd.mute = false; layerEd.last = sn; leShowSel(); updateBanner(); fstate();
+}
+// ⬚ 고치는 중 범위 선택: 레이어의 여러 선에 걸쳐 점 고르기 → 하나를 끌면 같이 움직임 · 한꺼번에 지우기
+function lePick(bx, add) {
+  if (!add) layerEd.sel.clear();
+  layerEd.items.forEach((it, i) => it.poly.getPath().getArray().forEach((q, v) => { if (inBox([q.lat(), q.lng()], bx)) layerEd.sel.add(i + ':' + v); }));
+  leShowSel(); updateBanner(); fstate();
+  if (!layerEd.sel.size) toast('네모 안에 점이 없습니다'); else toast(`🟠 점 ${layerEd.sel.size}개를 골랐습니다 · 고른 점 하나를 끌면 같이 움직입니다 · 🗑 고른 점 지우기`);
+}
+function leShowSel() {
+  if (!layerEd) return;
+  layerEd.selMk.forEach(mk => mk.setMap(null)); layerEd.selMk = [];
+  const list = [...layerEd.sel], step = Math.max(1, Math.ceil(list.length / 1500));
+  list.forEach((k, n) => {
+    const [i, v] = k.split(':').map(Number), it = layerEd.items[i], q = it && it.poly.getPath().getArray()[v];
+    if (!q) { layerEd.sel.delete(k); return; } if (n % step) return;
+    layerEd.selMk.push(new google.maps.Marker({ map, position: q, clickable: false, zIndex: 950, icon: { path: google.maps.SymbolPath.CIRCLE, scale: 6, fillColor: '#e8590c', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1.5 } }));
+  });
+}
+function leMoveSel(skip, d) {   // 고른 점(skip 빼고)을 d만큼 옮김 (mute 상태에서 부름)
+  layerEd.sel.forEach(k => { if (k === skip) return; const [i, v] = k.split(':').map(Number), pa = layerEd.items[i].poly.getPath(), q = pa.getArray()[v]; if (q) pa.setAt(v, new google.maps.LatLng(q.lat() + d[0], q.lng() + d[1])); });
+}
+function leSetAt(i, v) {
+  if (!layerEd) return;
+  if (!layerEd.mute && layerEd.sel.size > 1 && layerEd.sel.has(i + ':' + v)) {
+    const old = JSON.parse(layerEd.last)[i][v], q = layerEd.items[i].poly.getPath().getArray()[v];
+    if (old && q) { layerEd.mute = true; leMoveSel(i + ':' + v, [q.lat() - old[0], q.lng() - old[1]]); layerEd.mute = false; }
+  }
+  if (layerEd.mute) return;
+  leRec(); if (layerEd.sel.size) leShowSel();
+}
+function leDelSel() {
+  if (!layerEd || !layerEd.sel.size) return;
+  const by = new Map(); layerEd.sel.forEach(k => { const [i, v] = k.split(':').map(Number); if (!by.has(i)) by.set(i, []); by.get(i).push(v); });
+  let skipped = 0, gone = 0; layerEd.mute = true;
+  by.forEach((vs, i) => {
+    const it = layerEd.items[i], pa = it.poly.getPath(), min = it.c.closed ? 3 : 2;
+    if (pa.getLength() - vs.length < min) { skipped++; return; }
+    vs.sort((x, y) => y - x).forEach(v => pa.removeAt(v)); gone += vs.length;
+  });
+  layerEd.mute = false; layerEd.sel.clear(); leShowSel(); leRec(); updateBanner(); fstate();
+  toast(`🗑 점 ${gone}개를 지웠습니다${skipped ? ` · 선 ${skipped}개는 점이 너무 적어져서 그대로 두었습니다` : ''} · ↶로 되돌리기`);
 }
 async function layerEdStart(lid) {
   const L = layerOf(lid); if (!L) { toast('먼저 ◉ 레이어를 고르세요'); return; }
@@ -2204,14 +2271,16 @@ async function layerEdStart(lid) {
     if (c.kind === 'rec' && c.pts.length > 400) { segMeta[c.seg].pts = leRound(simplify(c.pts, 2)); saveSegMeta(); return recCourse(c.seg); }
     return c;
   });
-  layerEd = { lid, items: [], hist: [], mute: false };
+  layerEd = { lid, items: [], hist: [], mute: false, sel: new Set(), selMk: [] };
   drawLayerLines();
   const bb = new google.maps.LatLngBounds();
   cs.forEach(c => {
     const o = { map, path: c.pts.map(p => ({ lat: +p[0], lng: +p[1] })), editable: true, strokeColor: L.color, strokeOpacity: 0.95, strokeWeight: 5, zIndex: 25 };
     const poly = c.closed ? new google.maps.Polygon({ ...o, fillColor: L.color, fillOpacity: 0.1 }) : new google.maps.Polyline(o);
-    const it = { c, poly }; layerEd.items.push(it);
-    const pa = poly.getPath(); ['insert_at', 'remove_at', 'set_at'].forEach(ev => pa.addListener(ev, leRec));
+    const it = { c, poly }, idx = layerEd.items.length; layerEd.items.push(it);
+    const pa = poly.getPath();
+    pa.addListener('set_at', v => leSetAt(idx, v));
+    ['insert_at', 'remove_at'].forEach(ev => pa.addListener(ev, () => { if (layerEd && !layerEd.mute && layerEd.sel.size) { layerEd.sel.clear(); leShowSel(); } leRec(); }));
     poly.addListener('click', e => { if (e.vertex != null) leVertexMenu(it, e.vertex); });
     poly.addListener('rightclick', e => { if (e.vertex != null && pa.getLength() > (c.closed ? 3 : 2)) pa.removeAt(e.vertex); });
     c.pts.forEach(p => bb.extend({ lat: +p[0], lng: +p[1] }));
@@ -2244,6 +2313,7 @@ async function leFinish(save) {
     });
   }
   if (leMenu) leMenu.close();
+  layerEd.selMk.forEach(mk => mk.setMap(null));
   layerEd.items.forEach(it => it.poly.setMap(null)); layerEd = null;
   if (changed) { if (recCh) await DB.setSetting('segMeta', segMeta).catch(() => {}); await saveRoutes(); markLayer(lid); }
   drawLayerLines(); updateBanner(); fstate();

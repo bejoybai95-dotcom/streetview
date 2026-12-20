@@ -627,7 +627,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-21c';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-21d';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -680,7 +680,9 @@ function fstate() {
     fsend({ t: 'mstate', route: { pts: routeLine ? routePts() : [], drawing, closed: routeClosed },
       view: viewSegs.map(g => ({ name: g.name, pts: g.pts })),
       ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null,
-      layers: layers.filter(L => L.visible).map(L => ({ color: L.color, w: LW(L), courses: routes.filter(r => r.layer === L.id && !(curRoute && r.id === curRoute.id) && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts, closed: !!r.closed })) })),
+      le: layerEd ? { lid: layerEd.lid, color: (layerOf(layerEd.lid) || {}).color, name: (layerOf(layerEd.lid) || {}).name, n: layerEd.hist.length, items: layerEd.items.map(it => ({ pts: it.poly.getPath().getArray().map(q => [q.lat(), q.lng()]), closed: !!it.c.closed })) } : null,
+      dr: drawing ? { name: (layerOf(editLayerId()) || {}).name, color: (layerOf(editLayerId()) || {}).color } : null,
+      layers: layers.filter(L => L.visible && !(layerEd && layerEd.lid === L.id)).map(L => ({ color: L.color, w: LW(L), courses: routes.filter(r => r.layer === L.id && !(curRoute && r.id === curRoute.id) && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts, closed: !!r.closed })) })),
       edDirty: routeLine ? editingDirty() : false, curId: curRoute ? curRoute.id : null });
   }, 60);
 }
@@ -710,6 +712,13 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     else if (m.t === 'geSel') geSelect(m.i);
     else if (m.t === 'geSet' && GE.shapes[m.si]) { GE.shapes[m.si].pts = m.pts; geCommit(); GE_draw(); }
     else if (m.t === 'geUndo') geUndo();
+    else if (m.t === 'leStart') { if (!layerEd) layerEdStart(activeLayer); }
+    else if (m.t === 'leDone') leFinish(true);
+    else if (m.t === 'leCancel') leFinish(false);
+    else if (m.t === 'leUndo') leUndo();
+    else if (m.t === 'leSet' && layerEd && layerEd.items[m.i]) { const pa = layerEd.items[m.i].poly.getPath(); layerEd.mute = true; pa.clear(); m.pts.forEach(q => pa.push(new google.maps.LatLng(q[0], q[1]))); layerEd.mute = false; leRec(); fstate(); }
+    else if (m.t === 'drNew') drawNewPiece();
+    else if (m.t === 'drCancel') { endEdit(); toast('✖ 그리기를 취소했습니다'); }
     else if (m.t === 'openCourse') openCourse(courseById(m.id), true);
     else if (m.t === 'goShot' && shots[m.i]) goShot(shots[m.i]);
     else if (m.t === 'pinPlace') { placeNow = { id: m.id, ll: new google.maps.LatLng(m.lat, m.lng), memo: m.memo }; pinPlace(); }
@@ -753,7 +762,7 @@ async function initFloat() {
     else if (!st.edDirty || confirm('본 창에서 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) fsend({ t: 'openCourse', id });
   };
   // 본 창의 지도 작업을 여기서 그대로: 파란 노선 그리기·고치기, 보라색 선 고르기·지우기, GPX 편집 도형 고치기
-  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [], flay = [];
+  let st = { route: { pts: [], drawing: false }, view: [], ge: null }, fview = [], fge = [], flay = [], fle = [], fleMenu = null;
   const LLs = a => a.map(p => ({ lat: p[0], lng: p[1] }));
   const render = () => {
     if (rl) rl.setMap(null);
@@ -797,11 +806,47 @@ async function initFloat() {
       const delV = e => { if (e.vertex == null) return; if (pa.getLength() <= (sh.closed ? 3 : 2)) { alert('점이 더 적어질 수는 없습니다'); return; } pa.removeAt(e.vertex); };
       shp.addListener('click', delV); shp.addListener('rightclick', delV);
     });
+    // 🔧 레이어 고치기: 본 창의 고치기 선을 여기서 끌어 옮김
+    fle.forEach(o => o.setMap(null)); fle = [];
+    const leNow = st.le ? st.le.lid : null, leWas = layerEd ? layerEd.lid : null;
+    layerEd = st.le ? { lid: st.le.lid, items: [], hist: [] } : null;
+    if (leNow !== leWas) drawAllTrails();
+    if (st.le) st.le.items.forEach((it, i) => {
+      const o = { map, path: LLs(it.pts), editable: true, strokeColor: st.le.color || '#e8590c', strokeOpacity: 0.95, strokeWeight: 5, zIndex: 25 };
+      const shp = it.closed ? new google.maps.Polygon({ ...o, fillColor: st.le.color, fillOpacity: 0.1 }) : new google.maps.Polyline(o);
+      fle.push(shp);
+      const pa = shp.getPath(); let tm = 0;
+      const sync = () => { clearTimeout(tm); tm = setTimeout(() => fsend({ t: 'leSet', i, pts: pa.getArray().map(q => [q.lat(), q.lng()]) }), 30); };
+      ['insert_at', 'set_at', 'remove_at'].forEach(e => pa.addListener(e, sync));
+      const del = v => { if (pa.getLength() <= (it.closed ? 3 : 2)) { alert('점이 더 적어질 수는 없습니다'); return; } pa.removeAt(v); };
+      shp.addListener('rightclick', e => { if (e.vertex != null) del(e.vertex); });
+      shp.addListener('click', e => {
+        if (e.vertex == null) return;
+        if (!fleMenu) fleMenu = new google.maps.InfoWindow();
+        const bx = document.createElement('div'), x = document.createElement('button'); x.textContent = '🗑 이 점 지우기'; x.style.cssText = 'font:13px sans-serif;padding:6px 10px;cursor:pointer';
+        x.onclick = () => { fleMenu.close(); del(e.vertex); }; bx.appendChild(x); fleMenu.setContent(bx); fleMenu.setPosition(e.latLng); fleMenu.open(map);
+      });
+    });
+    // 지도 위 안내 줄 (본 창과 같음)
+    fban.innerHTML = ''; fban.className = '';
+    const fb = (t, msg, cls) => { const x = document.createElement('button'); x.textContent = t; if (cls) x.className = cls; x.onclick = ev => { ev.stopPropagation(); fsend(msg); }; return x; };
+    const sp = h => Object.assign(document.createElement('span'), { className: 'dbT', innerHTML: h });
+    if (st.le) {
+      fban.className = 'on ed';
+      fban.append(sp(`🔧 <b style="color:${st.le.color}">${esc(st.le.name || '')}</b> 고치는 중 · 점을 끌어 옮기세요${st.le.n ? ` · 고친 곳 ${st.le.n}` : ''}`), fb('✔ 수정 완료', { t: 'leDone' }, 'go'), fb('↶', { t: 'leUndo' }), fb('✖ 취소', { t: 'leCancel' }));
+    } else if (dr && st.dr) {
+      const a = st.route.pts;
+      fban.className = 'on';
+      fban.append(sp(`✏️ <b style="color:${st.dr.color}">${esc(st.dr.name || '')}</b>에 그리는 중 · 점 ${a.length}개${a.length > 1 ? ' · ' + fmtLen(pathLen(a)) : ''}`), fb('✔ 끝내고 저장', { t: 'draw', on: false }, 'go'), fb('✂ 새로 시작', { t: 'drNew' }), fb('↶', { t: 'rUndo' }), fb('✖ 취소', { t: 'drCancel' }));
+    }
+    bE.classList.toggle('on', !!st.le);
     bD.classList.toggle('on', dr); map.setOptions({ draggableCursor: dr ? 'crosshair' : null });
   };
   const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => fsend({ t: 'draw', on: !st.route.drawing }));
-  const bU = mkBtn('↶', '되돌리기 (GPX 편집 중이면 편집 되돌리기)', () => fsend({ t: st.ge ? 'geUndo' : 'rUndo' }));
+  const bU = mkBtn('↶', '되돌리기 (GPX 편집 중이면 편집 되돌리기)', () => fsend({ t: st.le ? 'leUndo' : st.ge ? 'geUndo' : 'rUndo' }));
+  const bE = mkBtn('🔧', '고치기: ◉ 레이어의 선을 모두 고치기 (점을 끌어 옮기기) · 다시 누르면 수정 완료', () => fsend({ t: st.le ? 'leDone' : 'leStart' }));
+  const fban = document.createElement('div'); fban.id = 'drawBanner'; map.controls[google.maps.ControlPosition.TOP_CENTER].push(fban);
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기', () => {
     const blue = st.route.pts.length, purple = st.view.length;
     if (!blue && !purple) { alert('지도에 지울 노선이 없습니다'); return; }
@@ -809,7 +854,7 @@ async function initFloat() {
   });
   const bI = mkBtn('🏷', '지도 위 가게·명소 로고 누르기 켜기/끄기', () => { iconsOn = !iconsOn; lsSet('svt_icons', iconsOn ? '1' : '0'); map.setOptions({ clickableIcons: iconsOn }); bI.classList.toggle('on', iconsOn); if (!iconsOn) $('placeCard').style.display = 'none'; fsend({ t: 'icons', on: iconsOn }); });
   iconsOn = lsGet('svt_icons') !== '0'; bI.classList.toggle('on', iconsOn);
-  box2.append(bD, bU, bI, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
+  box2.append(bD, bE, bU, bI, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
   drawShots(); render();
   map.addListener('click', e => {
     if (e.placeId) { e.stop(); if (!st.route.drawing) { openPlaceCard(e); return; } }   // 🏷 로고: 이 창에서도 장소 카드
@@ -2110,12 +2155,12 @@ function updateBanner() {
 let layerEd = null, leMenu = null;
 const leRound = a => a.map(p => [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6)]);
 const leSnap = () => JSON.stringify(layerEd.items.map(it => it.poly.getPath().getArray().map(q => [+q.lat().toFixed(6), +q.lng().toFixed(6)])));
-function leRec() { if (!layerEd || layerEd.mute) return; const sn = leSnap(); if (sn === layerEd.last) return; layerEd.hist.push(layerEd.last); layerEd.last = sn; updateBanner(); }
+function leRec() { if (!layerEd || layerEd.mute) return; const sn = leSnap(); if (sn === layerEd.last) return; layerEd.hist.push(layerEd.last); layerEd.last = sn; updateBanner(); fstate(); }
 function leUndo() {
   if (!layerEd) return; if (!layerEd.hist.length) { toast('되돌릴 것이 없습니다'); return; }
   const sn = layerEd.hist.pop(), arr = JSON.parse(sn); layerEd.mute = true;
   layerEd.items.forEach((it, i) => { const pa = it.poly.getPath(); pa.clear(); arr[i].forEach(p => pa.push(new google.maps.LatLng(p[0], p[1]))); });
-  layerEd.mute = false; layerEd.last = sn; updateBanner();
+  layerEd.mute = false; layerEd.last = sn; updateBanner(); fstate();
 }
 async function layerEdStart(lid) {
   const L = layerOf(lid); if (!L) { toast('먼저 ◉ 레이어를 고르세요'); return; }
@@ -2143,7 +2188,7 @@ async function layerEdStart(lid) {
     c.pts.forEach(p => bb.extend({ lat: +p[0], lng: +p[1] }));
   });
   layerEd.last = leSnap();
-  $('oFollow').checked = false; map.fitBounds(bb, 40);
+  $('oFollow').checked = false; map.fitBounds(bb, 40); fsend({ t: 'fit', pts: [].concat(...cs.map(c => c.pts.map(q => [+q[0], +q[1]]))) });
   updateBanner(); fstate();
   toast(`🔧 '${L.name}' 고치기 · 점을 끌어 옮기세요 (선 가운데 흐린 점을 끌면 새 점) · 점을 누르면 지우기 · 끝나면 ✔ 수정 완료`);
 }
@@ -2939,6 +2984,7 @@ function simplify(a, tol) {
 }
 function openCourse(r, force) {
   if (!r) return;
+  if (layerEd) { toast('🔧 고치는 중 · ✔ 수정 완료를 누른 뒤 다른 선을 여세요'); return; }
   clearLineSel();
   if (!force && (!curRoute || r.id !== curRoute.id) && editingDirty() && !confirm('지금 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) return;
   let p = r.pts;

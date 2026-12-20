@@ -158,6 +158,7 @@
   .mapBtn.on { background: #1a73e8; color: #fff; }
   .mapCtl.row { flex-direction: row; margin-bottom: 26px; }
   #drawBanner { display: none; margin-top: 10px; background: rgba(255,255,255,.97); border: 2px solid #1a73e8; border-radius: 12px; padding: 6px 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); font: 13px/1.3 sans-serif; color: #222; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 120px); }
+  #rList .lzPick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 2px 0 6px 28px; font-size: 12px; } #rList .lzPick button { padding: 3px 8px; font-size: 12px; border: 1px solid #c9d0db; background: #fff; border-radius: 6px; cursor: pointer; }
   #drawBanner.on { display: flex; } #drawBanner.ed { border-color: #e8590c; }
   #drawBanner .dbT { padding: 0 4px; } #drawBanner .dbT b { font-weight: 700; }
   #drawBanner button { border: 1px solid #c9d0db; background: #fff; border-radius: 8px; padding: 6px 10px; font: inherit; cursor: pointer; white-space: nowrap; }
@@ -627,7 +628,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-21d';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-21e';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -2131,6 +2132,34 @@ $('bRNew').onclick = () => toggleDraw();
 $('bNewPiece').onclick = () => drawNewPiece();
 $('bEbMore').onclick = () => { const on = $('editBar').classList.toggle('more'); $('bEbMore').textContent = on ? '⋯ 접기' : '⋯ 더 보기'; };
 $('bLEdit').onclick = () => (layerEd ? leFinish(true) : layerEdStart(activeLayer));
+// ---------- 🔍 레이어 크게 보기: 선·📷·▶가 있는 곳만 꽉 차게. 여러 나라에 걸치면 나라를 고름 ----------
+let lzPick = null;
+function layerPts(lid) {
+  const out = [];
+  allCourses().forEach(c => { if (c.layer !== lid || !c.pts) return; const st = Math.max(1, Math.floor(c.pts.length / 300)); for (let i = 0; i < c.pts.length; i += st) out.push([+c.pts[i][0], +c.pts[i][1]]); const z = c.pts[c.pts.length - 1]; out.push([+z[0], +z[1]]); });
+  shots.forEach(sh => { const L = shotLayer(sh); if (L && L.id === lid) out.push([sh.lat, sh.lng]); });
+  return out;
+}
+function lzFit(lid, cty) {
+  let pp = layerPts(lid); if (cty) pp = pp.filter(q => ctyOf(q[0], q[1]) === cty);
+  const L = layerOf(lid);
+  if (!pp.length) { toast(`'${L ? L.name : ''}' 레이어에는 아직 선이나 📷·▶가 없습니다`); return; }
+  const b = new google.maps.LatLngBounds(); pp.forEach(q => b.extend({ lat: q[0], lng: q[1] }));
+  $('oFollow').checked = false; map.fitBounds(b, 40); fsend({ t: 'fit', pts: pp });
+  if (pp.length === 1 || pp.every(q => Math.abs(q[0] - pp[0][0]) < 1e-4 && Math.abs(q[1] - pp[0][1]) < 1e-4)) setTimeout(() => map.setZoom(17), 50);
+  if (lzPick) { lzPick = null; renderRoutes(); }
+  toast(`🔍 '${L ? L.name : ''}'${cty ? ` · ${cty}` : ''} 구간을 크게 보여 줍니다`);
+}
+function layerZoom(lid) {
+  const pp = layerPts(lid); if (!pp.length) { lzFit(lid); return; }
+  const cnt = new Map(); pp.forEach(q => { const c = ctyOf(q[0], q[1]); cnt.set(c, (cnt.get(c) || 0) + 1); });
+  const list = [...cnt.entries()].sort((x, y) => y[1] - x[1]);
+  if (list.length <= 1) { lzFit(lid); return; }
+  // 여러 나라: 가장 많은 나라를 먼저 크게 보여 주고, 나라 고르기 줄을 띄움
+  lzFit(lid, list[0][0]);
+  lzPick = { lid, list: list.map(([c, n]) => [c, n]) }; renderRoutes();
+  toast(`🔍 이 레이어는 ${list.length}개 나라에 걸쳐 있습니다 · 가장 많은 '${list[0][0]}'를 먼저 보여 줍니다 · 레이어 목록에서 다른 나라나 🌍 전체를 고르세요`);
+}
 // ---------- 지도 위 안내 줄: 지금 무엇을 하는 중인지 + 큰 버튼 ----------
 let banEl = null;
 function updateBanner() {
@@ -3019,7 +3048,7 @@ function renderRoutes() {
     const isOpen = opened ? opened.includes(L.id) : L.id !== 'LT';
     const row = mk('div', { className: 'layRow' + (L.id === activeLayer ? ' active' : '') });
     const a = mk('input', { type: 'radio', name: 'alay', checked: L.id === activeLayer, title: '여기에 기록·그리기·캡처' });
-    a.onchange = () => setActiveLayer(L.id);
+    a.onchange = () => { setActiveLayer(L.id); layerZoom(L.id); };
     const v = mk('input', { type: 'checkbox', checked: L.visible, title: '보이기/숨기기 (코스·기록·📷 모두)' });
     v.onchange = async () => { L.visible = v.checked; await saveLayers(); drawLayerLines(); };
     const c = mk('input', { type: 'color', value: L.color, title: '색' });
@@ -3028,8 +3057,8 @@ function renderRoutes() {
     wsel.innerHTML = LW_OPTS.map(([v, t]) => `<option value="${v}"${Math.abs(LW(L) - v) < 0.01 ? ' selected' : ''}>${t}</option>`).join('');
     wsel.onchange = async () => { L.w = +wsel.value; if (L.w === 1) delete L.w; await saveLayers(); drawLayerLines(); markLayer(L.id); toast(`'${L.name}' 선 굵기: ${wsel.selectedOptions[0].textContent}`); };
     const nRec = mine.filter(r => r.kind === 'rec').length, nDraw = mine.length - nRec;
-    const t = mk('span', { className: 'lname', textContent: `${L.locked ? '🔒 ' : ''}${L.name}`, title: '눌러서 지도에서 이 레이어 전체 보기 · 고치려면 지도에서 선을 누르세요' });
-    t.onclick = () => { m.value = 'fit'; m.onchange(); };
+    const t = mk('span', { className: 'lname', textContent: `${L.locked ? '🔒 ' : ''}${L.name}`, title: '눌러서 이 레이어가 있는 곳을 지도에 크게 (여러 나라면 나라 고르기)' });
+    t.onclick = () => layerZoom(L.id);
     const lenM = mine.filter(r => !r.closed).reduce((a2, r) => a2 + pathLen(r.pts), 0), areaM = mine.filter(r => r.closed).reduce((a2, r) => a2 + geArea(r.pts), 0);
     const cnt = mk('small', { className: 'lcnt', textContent: [lenM ? fmtLen(lenM) : '', areaM ? geFmt(areaM) + '㎡' : '', nShot ? `📷${nShot}` : '', nVid ? `▶${nVid}` : ''].filter(Boolean).join(' · ') || '비어 있음', title: `조각 ${mine.length}개 (기록 ${nRec} · 그림 ${nDraw})` });
     const s = mk('button', { id: 'ls_' + L.id, className: 'lsave' });
@@ -3039,7 +3068,7 @@ function renderRoutes() {
       const w = await writeLayerFile(L.id, true); toast(w ? `💾 저장: ${w}` : '파일로 저장하지 못했습니다'); if (syncOn()) syncNow('save');
     };
     const m = mk('select', { title: '레이어 메뉴' });
-    m.innerHTML = `<option value="">⋯</option><option value="newc">✏️ 이 레이어에 그리기</option><option value="ledit">🔧 이 레이어 고치기</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">조각별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">🔗 다른 레이어와 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
+    m.innerHTML = `<option value="">⋯</option><option value="newc">✏️ 이 레이어에 그리기</option><option value="ledit">🔧 이 레이어 고치기</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">조각별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">🔗 다른 레이어와 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">🔍 크게 보기 (나라 고르기)</option><option value="fitAll">🌍 지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
     m.onchange = async () => {
       const act = m.value; m.value = '';
       if (act === 'newc') { if (activeLayer !== L.id) setActiveLayer(L.id, true); if (!drawing) toggleDraw(); return; }
@@ -3055,7 +3084,8 @@ function renderRoutes() {
       else if (act === 'each') exportEachCourse(L);
       else if (act === 'merge') openMergeDlg([L.id]);
       else if (act === 'split') splitLayerByCountry(L);
-      else if (act === 'fit') { const pp = [].concat(...mine.map(r => r.pts)); if (pp.length) { const b = new google.maps.LatLngBounds(); pp.forEach(p => b.extend({ lat: p[0], lng: p[1] })); $('oFollow').checked = false; map.fitBounds(b, 40); fsend({ t: 'fit', pts: pp }); } }
+      else if (act === 'fit') { layerZoom(L.id); return; }
+      else if (act === 'fitAll') { const pp = [].concat(...mine.map(r => r.pts)); if (pp.length) { const b = new google.maps.LatLngBounds(); pp.forEach(p => b.extend({ lat: p[0], lng: p[1] })); $('oFollow').checked = false; map.fitBounds(b, 40); fsend({ t: 'fit', pts: pp }); } }
       else if (act === 'del') {
         if (layers.length === 1) { alert('레이어가 하나뿐이라 지울 수 없습니다. 이름을 바꿔 쓰세요.'); return; }
         if (!confirm(`'${L.name}' 레이어와 그 안의 코스 ${mine.length}개를 지울까요?\n(그 레이어의 📷 캡처 표시는 '${layers.find(x => x !== L).name}' 레이어로 옮겨집니다. 사진 파일은 그대로)`)) return;
@@ -3071,6 +3101,14 @@ function renderRoutes() {
       }
     };
     row.append(a, v, c, wsel, t, cnt, s, m); box.appendChild(row);
+    if (lzPick && lzPick.lid === L.id) {   // 🔍 여러 나라에 걸친 레이어: 어디를 크게 볼지
+      const pk = mk('div', { className: 'lzPick' });
+      pk.append(mk('span', { textContent: '🔍 어디를 크게 볼까요?' }));
+      const bt = (txt, cty) => { const x = mk('button', { textContent: txt }); x.onclick = () => { lzFit(L.id, cty); }; pk.append(x); };
+      bt('🌍 전체', null); lzPick.list.forEach(([c, n]) => bt(`${c} · ${n}`, c));
+      const x = mk('button', { textContent: '✕' }); x.onclick = () => { lzPick = null; renderRoutes(); }; pk.append(x);
+      box.appendChild(pk);
+    }
   });
   drawLayerLines(); renderLayerStatus();
 }

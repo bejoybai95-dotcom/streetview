@@ -82,6 +82,7 @@
   #bSaveAll.dirty { color: #e8590c; border-color: #e8590c; font-weight: bold; }
   #rList .lcnt { color: #667085; font-size: 11px; white-space: nowrap; } #rList .cdate { color: #98a2b3; font-size: 11px; flex: 0 0 auto !important; }
   #chipVisit.rec { cursor: pointer; color: #fff; }
+  #chipHere:empty, .country[hidden] { display: none !important; }
   #editBar { display: none; border: 2px solid #1a73e8; border-radius: 10px; padding: 8px; margin: 6px 0 10px; background: #f5f9ff; }
   #editBar.on { display: block; } #editBar .ebHead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   #editBar #rName { flex: 1; min-width: 120px; } #editBar .ebStat { font-size: 12px; color: #444; white-space: nowrap; }
@@ -241,7 +242,7 @@
   <div id="pano"></div>
   <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
-  <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span></div>
+  <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span><span class="chip" id="chipHere" title="지금 위치 (나라는 앱 안 국경으로 자동, 도시는 스트리트뷰 설명에서)"></span></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
   <div id="side">
@@ -261,7 +262,7 @@
         <button id="bShot" title="지금 화면 캡처 (C)">📷</button>
         <button id="bLayout" title="스트리트뷰·지도 배치 바꾸기">⇆</button>
       </div>
-      <div class="country"><label for="countryIn">🏳️ 국가명</label>
+      <div class="country" hidden><label for="countryIn">🏳️ 국가명</label>
         <input id="countryIn" placeholder="예: 일본 (캡처 파일 이름 맨 앞에 붙음)" maxlength="30" autocomplete="off"></div>
       <div class="keys kb"><kbd>Space</kbd> 출발/정지 · <kbd>Home</kbd> 빠르게 · <kbd>End</kbd> 느리게 · <kbd>←</kbd><kbd>→</kbd> 방향 돌리기 · <kbd>C</kbd> 캡처</div>
       <div class="opts">
@@ -722,7 +723,19 @@ async function initFloat() {
   fsend({ t: 'hello' });
 }
 
+// 📍 지금 위치 표시 (나라_도시 자동)
+let hereT = null;
+function updHere() {
+  clearTimeout(hereT);
+  hereT = setTimeout(() => {
+    const c = $('chipHere'); if (!c || !pano || !pano.getPosition()) return;
+    const p = pano.getPosition(), loc = pano.getLocation && pano.getLocation();
+    const cty = countryAt(p.lat(), p.lng()), city = cityFrom(loc && loc.description);
+    c.textContent = '📍 ' + ([cty, city].filter(Boolean).join(' · ') || '바다 또는 나라 미정');
+  }, 400);
+}
 function onMove() {
+  updHere();
   const ll = pano.getPosition(); if (!ll) return;
   const lat = ll.lat(), lng = ll.lng();
   posMarker.setPosition(ll);
@@ -978,7 +991,7 @@ async function capture() {
   const pos = pano.getPosition(), pov = pano.getPov(), lat = pos.lat(), lng = pos.lng();
   const loc = pano.getLocation && pano.getLocation();
   const addr = (loc && loc.description) || '';
-  const country = cleanName($('countryIn').value);
+  const country = countryAt(lat, lng) || '';
   const placeTxt = [country, cleanName(addr).slice(0, 80)].filter(Boolean).join(', ');
   const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   let frame;
@@ -1050,7 +1063,7 @@ async function markSpot() {
   const wasDriving = !!driveTimer; if (wasDriving) stopDrive();
   const pos = pano.getPosition(), pov = pano.getPov(), lat = pos.lat(), lng = pos.lng();
   const loc = pano.getLocation && pano.getLocation();
-  const country = cleanName($('countryIn').value);
+  const country = countryAt(lat, lng) || '';
   const placeTxt = [country, cleanName((loc && loc.description) || '').slice(0, 80)].filter(Boolean).join(', ');
   const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const memo = await askMemo();
@@ -1085,7 +1098,7 @@ if (!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) {
 }
 
 // 국가명(수기 입력) — 이 크롬에 기억됨. 캡처 파일 이름 맨 앞에 "국가명, " 으로 붙음
-$('countryIn').value = localStorage.getItem('svt_country') || '';
+$('countryIn').value = ''; localStorage.removeItem('svt_country');   // 국가명 칸은 없앰: 캡처·코스 나라는 위치로 자동
 $('countryIn').addEventListener('input', () => localStorage.setItem('svt_country', $('countryIn').value.trim()));
 $('countryIn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.target.blur(); } });
 
@@ -1897,7 +1910,6 @@ function openCourse(r, force) {
   if (r.kind === 'rec' && r.seg === meta.seg) forceSeg = true;   // 지금 기록 중인 토막을 고치면 이후 기록은 새 토막으로
   if (r.kind === 'rec' && p.length > 400) { p = simplify(p, 2); segMeta[r.seg].pts = p.map(q => [+q[0].toFixed(6), +q[1].toFixed(6)]); saveSegMeta(); r = recCourse(r.seg); }
   curRoute = r; $('rName').value = r.name; setRoutePath(r.pts, !!r.closed); fitRoute(); $('routeBox').open = true;
-  if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
   resetHist();
   const L = layerOf(r.layer);
   toast(`✏️ '${L ? L.name : ''}' 레이어 고치기${L && L.locked ? ' (🔒 잠김: 고쳐도 저장 안 됨)' : ''} · 다 고치면 ✔ 완료`);
@@ -2185,7 +2197,7 @@ $('bRSave').onclick = async (ev) => {
   if (L && L.locked) { toast(`🔒 '${L.name}' 레이어는 잠겨 있습니다 (레이어 ⋯ 메뉴에서 잠금 풀기)`); return; }
   const name = uniqueName(cleanName($('rName').value) || (L ? L.name : `노선 ${today()}`), lid, curRoute && curRoute.id);
   $('rName').value = name;
-  const country = (curRoute && curRoute.country) || countryAt(a[0][0], a[0][1]) || cleanName($('countryIn').value) || null;
+  const country = (curRoute && curRoute.country) || countryAt(a[0][0], a[0][1]) || null;
   if (curRoute && curRoute.kind === 'rec') { Object.assign(segMeta[curRoute.seg], { pts: a, name, country }); await DB.setSetting('segMeta', segMeta).catch(() => {}); curRoute = recCourse(curRoute.seg); }
   else if (curRoute) { const x = routes.find(q => q.id === curRoute.id) || curRoute; Object.assign(x, { name, pts: a, country, closed: routeClosed, updated: Date.now() }); if (!routes.includes(x)) routes.push(x); curRoute = x; }
   else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, closed: routeClosed, layer: lid, updated: Date.now() }; routes.push(curRoute); }
@@ -2343,7 +2355,7 @@ $('bGpx').onclick = async () => {
   const a = routePts();
   if (a.length < 2) { toast('GPX로 받을 노선이 없습니다. 먼저 노선을 그려 주세요'); return; }
   const name = cleanName($('rName').value) || `노선 ${today()}`;
-  const where = await saveGpxFile(name, toGpx(name, a), (curRoute && curRoute.country) || await routeCountry(a) || cleanName($('countryIn').value));
+  const where = await saveGpxFile(name, toGpx(name, a), (curRoute && curRoute.country) || await routeCountry(a));
   toast(`⬇️ GPX 저장: ${where} (${fmtLen(pathLen(a))})`);
 };
 // GPX 합치기: 여러 파일을 고르면, 선을 잇지 않고 각 노선을 따로따로(<trk> 여러 개) 담은 GPX 하나로 저장
@@ -2938,6 +2950,14 @@ function renderShotList() {
     const b = document.createElement('div'); b.className = 'b';
     const mk = (t, fn, cls) => { const x = document.createElement('button'); x.textContent = t; if (cls) x.className = cls; x.onclick = fn; b.appendChild(x); };
     mk('▶ 그 장면으로', () => { $('shotList').style.display = 'none'; goShot(sh); });
+    mk('🏳️ 나라 고치기', async () => {
+      const old = countryAt(sh.lat, sh.lng) || '', parts = String(sh.addr || '').split(', ');
+      const cur = parts.length > 1 || (old && parts[0] === old) ? parts[0] : '';
+      const v = prompt('이 캡처의 나라 (자동으로 틀리게 잡혔을 때만 고치세요)', cur || old); if (v === null) return;
+      const nn = cleanName(v); const rest = cur ? parts.slice(1) : parts;
+      sh.addr = [nn, ...rest.filter(Boolean)].filter(Boolean).join(', ');
+      await saveShots(); renderShotList(); markLayer((shotLayer(sh) || layers[0]).id); toast(`🏳️ 나라를 '${nn || '없음'}'(으)로 고쳤습니다 (사진 파일 이름은 그대로)`);
+    });
     const SL = shotLayer(sh), mv = document.createElement('select'); mv.title = '다른 레이어로 옮기기 (사진 파일도 그 폴더로)';
     mv.innerHTML = `<option value="">🗂 ${esc(SL ? SL.name : '')}</option>` + layers.filter(L => L !== SL).map(L => `<option value="${L.id}">→ ${esc(L.name)}</option>`).join('');
     mv.onchange = async () => {

@@ -98,6 +98,12 @@
   #rList .lcnt { color: #667085; font-size: 11px; white-space: nowrap; } #rList .cdate { color: #98a2b3; font-size: 11px; flex: 0 0 auto !important; }
   #chipVisit.rec { cursor: pointer; color: #fff; }
   #chipHere:empty, .country[hidden] { display: none !important; }
+  #placeCard { display: none; flex-direction: column; gap: 6px; position: fixed; right: 12px; bottom: 12px; z-index: 2147483001; width: min(380px, calc(100vw - 24px)); height: min(470px, 70vh); background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.35); font-size: 13px; }
+  body.stack #placeCard { left: 8px; right: 8px; width: auto; bottom: 8px; height: 58vh; }
+  #placeCard .pcTop { display: flex; justify-content: space-between; align-items: center; } #placeCard .pcX { border: 0; background: none; font-size: 16px; cursor: pointer; }
+  #placeCard iframe { flex: 1; width: 100%; border: 0; border-radius: 8px; min-height: 0; }
+  #placeCard .pcBtns { display: flex; gap: 6px; flex-wrap: wrap; } #placeCard .pcBtns button { flex: 1 1 auto; padding: 7px 8px; border: 1px solid #c9d0db; border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
+  #placeCard .pcGo { background: #1a73e8 !important; color: #fff; border-color: #1a73e8 !important; } #placeCard .pcHint { color: #8a92a3; font-size: 11px; }
   #chipPoi:empty { display: none; } #chipPoi { pointer-events: auto; cursor: pointer; background: rgba(93,64,55,.88); }
   #poiCard { display: none; position: absolute; top: 56px; left: 12px; z-index: 6; width: min(330px, calc(100% - 80px)); max-height: 60%; overflow: auto; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 13px; line-height: 1.5; color: #222; }
   .poiBox { font-size: 13px; line-height: 1.5; color: #222; max-width: 300px; } .poiBox b { font-size: 15px; } .poiBox .pcBody { margin: 6px 0; } .poiBox img { float: right; max-width: 96px; max-height: 96px; margin: 0 0 4px 8px; border-radius: 6px; } .poiBox .pcBtns { display: flex; gap: 8px; align-items: center; clear: both; } .poiBox .pcBtns a { color: #1a73e8; } .poiBox .pcX { float: right; border: 0; background: none; font-size: 15px; cursor: pointer; }
@@ -281,6 +287,7 @@
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
   <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span><span class="chip" id="chipHere" title="지금 위치 (나라는 앱 안 국경으로 자동, 도시는 스트리트뷰 설명에서)"></span><span class="chip" id="chipPoi" title="눌러서 요약 보기"></span></div>
   <div id="poiCard"></div>
+  <div id="placeCard"></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
   <div id="side">
@@ -553,7 +560,7 @@ window.initApp = async function () {
 
   map = new google.maps.Map($('map'), {
     center: start, zoom: 17, mapTypeControl: true, streetViewControl: true,
-    fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy'
+    fullscreenControl: true, clickableIcons: lsGet('svt_icons') !== '0', gestureHandling: 'greedy'
   });
   pano = new google.maps.StreetViewPanorama($('pano'), {
     position: start, pov: startPov, zoom: 0,
@@ -579,6 +586,7 @@ window.initApp = async function () {
     if (pano.getStatus() !== 'OK') toast('이 근처에는 스트리트뷰가 없습니다. 파란 선이 있는 길을 클릭해 보세요.');
   });
   map.addListener('click', e => {
+    if (e.placeId) { e.stop(); if (!drawing && !boxMode) { openPlaceCard(e); return; } }   // 🏷 로고: 구글 기본 말풍선 대신 우리 카드 (그리기 중엔 점 찍기)
     if (drawing) { addDrawPoint(e.latLng); return; }   // 노선 그리기 중: 점 찍기(끼워 넣기·붙이기)
     teleport = true; pano.setPosition(e.latLng);
   });
@@ -874,6 +882,40 @@ function poiOpenMap(o) {   // 지도의 📜 를 눌렀을 때: 그 자리 말�
   poiIw.setContent(poiBuild(o, null)); poiIw.setPosition({ lat: o.lat, lng: o.lng }); poiIw.open({ map });
 }
 const poiSendAll = () => fsend({ t: 'poi', on: poiOn, list: [...poiAll.values()].map(o => ({ ...o, sum: undefined })) });
+// ---------- 🏷 지도 위 가게·명소 로고 누르기 (구글 장소 카드: Maps Embed API, 무료) ----------
+let iconsOn = true, placeNow = null;
+function setIconsOn(on, quiet) {
+  iconsOn = on; lsSet('svt_icons', on ? '1' : '0');
+  if (map) map.setOptions({ clickableIcons: on });
+  if (mapCtl && mapCtl.bI) mapCtl.bI.classList.toggle('on', on);
+  if (!on) $('placeCard').style.display = 'none';
+  if (!quiet) toast(on ? '🏷 지도 위 가게·명소 로고를 누를 수 있습니다' : '🏷 로고 누르기 끔 (지도를 누르면 스트리트뷰만 이동)');
+}
+const gmPlaceUrl = (ll, id) => `https://www.google.com/maps/search/?api=1&query=${ll.lat().toFixed(6)},${ll.lng().toFixed(6)}&query_place_id=${encodeURIComponent(id)}`;
+function openPlaceCard(e) {
+  placeNow = { id: e.placeId, ll: e.latLng };
+  const c = $('placeCard');
+  c.innerHTML = `<div class="pcTop"><b>🏷 장소 정보</b><button class="pcX" title="닫기">✖</button></div>
+    <iframe loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://www.google.com/maps/embed/v1/place?key=${encodeURIComponent(apiKey)}&q=place_id:${encodeURIComponent(e.placeId)}&language=ko"></iframe>
+    <div class="pcBtns"><button class="pcGo">▶ 여기로 스트리트뷰</button><button class="pcGm">🗺 구글 지도에서 보기 (사진·리뷰)</button><button class="pcPin">📌 기록</button></div>
+    <small class="pcHint">카드 안에 오류가 보이면 구글 클라우드에서 'Maps Embed API'를 켜 주세요 (무료)</small>`;
+  c.querySelector('.pcX').onclick = () => { c.style.display = 'none'; };
+  c.querySelector('.pcGo').onclick = () => { teleport = true; pano.setPosition(placeNow.ll); if (isStack()) c.style.display = 'none'; };
+  c.querySelector('.pcGm').onclick = () => { const w = window.open(gmPlaceUrl(placeNow.ll, placeNow.id), 'svtGmPlace'); if (w) try { w.focus(); } catch (er) {} };   // 늘 같은 창 하나
+  c.querySelector('.pcPin').onclick = () => pinPlace();
+  c.style.display = 'flex';
+}
+async function pinPlace() {   // 📌 이 장소를 ◉ 레이어의 기록으로 (이름은 직접)
+  if (!placeNow) return;
+  $('placeCard').style.display = 'none';
+  const lat = placeNow.ll.lat(), lng = placeNow.ll.lng();
+  const memo = await askMemo(); if (memo === null) return;
+  const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const country = countryAt(lat, lng) || '', capL = layerOf(activeLayer) || layers[0];
+  const rec = { lat, lng, when, addr: country, memo: memo || '장소', file: `${country ? country + ' ' : ''}[${lat.toFixed(6)}, ${lng.toFixed(6)}]${memo ? ` ＜${memo}＞` : ''}`, page: null, pano: null, heading: 0, pitch: 0, inFolder: false, place: placeNow.id, layer: capL.id, dir: capL.name };
+  shots.push(rec); await saveShots(); addShotMarker(rec); markLayer(capL.id);
+  toast(`📌 '${memo || '장소'}' 를 '${capL.name}' 레이어에 기록했습니다`);
+}
 // 📍 지금 위치 표시 (나라_도시 자동)
 let hereT = null;
 function updHere() {
@@ -3463,7 +3505,8 @@ function initMapControls() {
   const bSv = mkBtn('🎯', '지도를 스트리트뷰 위치로', mapToPano);
   const bGo = mkBtn('🚶', '지도 가운데(+)로 스트리트뷰 이동', panoToMap);
   const bFl = mkBtn('🪟', '지도를 새 창으로 따로 띄우기 (듀얼 모니터)', openFloat);
-  box.append(bMe, bSv, bGo, bFl);
+  const bI = mkBtn('🏷', '지도 위 가게·명소 로고 누르기 켜기/끄기 (누르면 구글 장소 카드)', () => setIconsOn(!iconsOn));
+  box.append(bMe, bSv, bGo, bFl, bI);
   const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
   const bU = mkBtn('↶', '되돌리기', () => undoEdit());
@@ -3471,7 +3514,7 @@ function initMapControls() {
   const bN = mkBtn('✂', '새로 시작: 지금 그린 선은 저장하고, 앞 점과 잇지 않은 새 선을 그리기', () => drawNewPiece());
   const bB = mkBtn('⬚', '범위 선택 켜기/끄기: 끌어서 네모 안의 점(고치는 중) 또는 선 고르기 · PC는 Shift + 끌기', () => setBoxMode(!boxMode));
   box2.append(bD, bN, bU, bB, bX);
-  mapCtl = { bMe, bSv, bGo, bD, bU, bB, bN }; bN.style.display = 'none';
+  mapCtl = { bMe, bSv, bGo, bD, bU, bB, bN, bI }; setIconsOn(lsGet('svt_icons') !== '0', true); bN.style.display = 'none';
   map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);
   map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
   const cross = document.createElement('div'); cross.id = 'mapCross'; map.getDiv().appendChild(cross);   // 지도 가운데 + 표시
@@ -3697,7 +3740,7 @@ function renderShotList() {
   for (const [sh, i] of list) {
     const d = document.createElement('div'); d.className = 'slItem';
     d.innerHTML = `<div class="t">${sh.phone ? '📱' : '📷'} ${esc(sh.memo || '(메모 없음)')}</div>
-      <div class="s">${esc(sh.when)}${sh.addr ? ' · ' + esc(sh.addr) : ''}<br>${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}${!isOwnShot(sh) ? (photoGot(sh) ? ' · ☁ 다른 기기에서 찍음 · 🖼 사진 받음' : sh.photo ? ' · ☁ 다른 기기에서 찍음 · 🖼 사진 받는 중' : ' · ☁ 다른 기기에서 찍음 (사진은 그 기기에)') : sh.phone ? (sh.photo ? ' · 🖼 사진 넣음 (PC로 넘어감)' : ' · 사진은 폰 갤러리') : (sh.inFolder === false ? ' · 사진은 다운로드 폴더' : '')}</div>`;
+      <div class="s">${esc(sh.when)}${sh.addr ? ' · ' + esc(sh.addr) : ''}<br>${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}${sh.place ? ' · 📌 장소 기록' : ''}${!isOwnShot(sh) ? (photoGot(sh) ? ' · ☁ 다른 기기에서 찍음 · 🖼 사진 받음' : sh.photo ? ' · ☁ 다른 기기에서 찍음 · 🖼 사진 받는 중' : ' · ☁ 다른 기기에서 찍음 (사진은 그 기기에)') : sh.phone ? (sh.photo ? ' · 🖼 사진 넣음 (PC로 넘어감)' : ' · 사진은 폰 갤러리') : (sh.inFolder === false ? ' · 사진은 다운로드 폴더' : '')}</div>`;
     const b = document.createElement('div'); b.className = 'b';
     const mk = (t, fn, cls) => { const x = document.createElement('button'); x.textContent = t; if (cls) x.className = cls; x.onclick = fn; b.appendChild(x); };
     mk('▶ 그 장면으로', () => { $('shotList').style.display = 'none'; goShot(sh); });

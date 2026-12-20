@@ -95,6 +95,10 @@
   #chipVisit.rec { cursor: pointer; color: #fff; }
   #chipHere:empty, .country[hidden] { display: none !important; }
   #editBar { display: none; border: 2px solid #1a73e8; border-radius: 10px; padding: 8px; margin: 6px 0 10px; background: #f5f9ff; }
+  .selRect { position: absolute; z-index: 1000; border: 2px dashed #e8590c; background: rgba(232,89,12,.08); pointer-events: none; }
+  #selBar, #lineSel { display: none; border: 1px solid #f3b38a; background: #fff6ef; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
+  #selBar.on, #lineSel.on { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #selBar b, #lineSel b { color: #c2410c; margin-right: 4px; }
+  .mapBtn.on { background: #1a73e8 !important; color: #fff !important; }
   #editBar.on { display: block; } #editBar .ebHead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   #editBar #rName { flex: 1; min-width: 120px; } #editBar .ebStat { font-size: 12px; color: #444; white-space: nowrap; }
   #editBar .row button { padding: 5px 8px; } #editBar button.on { background: #1a73e8; color: #fff; border-color: #1a73e8; }
@@ -306,7 +310,8 @@
             <select id="ebMove" title="이 부분을 다른 레이어로 옮기기"><option value="">↪ 다른 레이어로</option></select>
             <button id="ebDel" title="고치고 있는 이 부분을 레이어에서 지우기">🗑 이 부분 지우기</button>
           </div>
-          <div class="keys"><b>지도에서 레이어 선 누르기</b> = 그 부분 고치기 · 흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 또는 <b>그리기 중 선 위 누르기</b> = 끼워 넣기 · <b>점 누르기</b> = 점 메뉴(지우기·자르기·앞/뒤 지우기) · PC 오른쪽 클릭 = 바로 지우기</div>
+          <div id="selBar"><b id="selTxt"></b><button id="sDel">🗑 선택한 점 지우기</button><select id="sCut" title="선택한 구간을 새 조각으로 떼어 내기"><option value="">✂️ 떼어 내기</option></select><button id="sThin" title="모양은 그대로, 촘촘한 점만 솎아 내기">〰 점 줄이기</button><button id="sClr">✖ 선택 풀기</button><small style="color:#667085">선택한 점 하나를 끌면 함께 옮겨집니다</small></div>
+          <div class="keys"><b>⬚ 범위 선택</b>(PC는 Shift + 끌기) = 고치는 중엔 점, 아닐 땐 선 고르기 · <b>지도에서 레이어 선 누르기</b> = 그 부분 고치기 · 흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 또는 <b>그리기 중 선 위 누르기</b> = 끼워 넣기 · <b>점 누르기</b> = 점 메뉴(지우기·자르기·앞/뒤 지우기) · PC 오른쪽 클릭 = 바로 지우기</div>
         </div>
         <span style="display:none"><button id="bGpx"></button><button id="bGpxIn"></button><button id="bGpxMerge"></button><button id="bViewClear"></button>
           <input type="file" id="gpxIn" accept=".gpx" hidden><input type="file" id="gpxMergeIn" accept=".gpx" multiple hidden></span>
@@ -314,6 +319,7 @@
         <div class="layTitle"><small>(◉ 고른 레이어에 기록·그리기·캡처가 들어감 · ☑ 보이기 · 💾 레이어 저장)</small></div>
         <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새로 그리기">✏️ 그리기</button><button id="bLNew">＋ 새 레이어</button><button id="bLMerge" title="여러 레이어를 골라 한 레이어로 합치기">🔗 합치기</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
           <input type="file" id="layIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden></div>
+        <div id="lineSel"><b id="lsTxt"></b><button id="lsDel">🗑 지우기</button><select id="lsMove"><option value="">↪ 다른 레이어로</option></select><button id="lsJoin" title="가까운 끝끼리 이어 한 선으로">🔗 한 선으로 잇기</button><button id="lsClr">✖ 선택 풀기</button></div>
         <div id="rList"></div>
       </details>
       <details id="geBox" style="display:none">
@@ -817,6 +823,7 @@ function drawAllTrails() {
     const path = (m && m.pts ? m.pts : a).map(p => ({ lat: p[0], lng: p[1] }));
     const pl = new google.maps.Polyline({ map, path, strokeColor: L ? L.color : lineStyle.strokeColor, strokeOpacity: 0.85, strokeWeight: 3, clickable: true, zIndex: 10 });
     pl.addListener('click', e => (FLOAT ? floatCourseClick && floatCourseClick('s' + seg, e) : courseClick('s' + seg, e)));
+    pl.__cid = 's' + seg; pl.__w = 3; pl.__o = 0.85;
     segLines.set(seg, pl);
   }
 }
@@ -1349,6 +1356,8 @@ function makeRouteLine(closed, list) {
   routeClosed = !!closed;
   const path = routeLine.getPath();
   keep.forEach(p => path.push(new google.maps.LatLng(p[0], p[1])));
+  path.addListener('set_at', i => selDragged(i));
+  ['insert_at', 'remove_at'].forEach(ev => path.addListener(ev, () => { if (!selOp && selIdx.size) clearSel(); }));
   ['insert_at', 'remove_at', 'set_at'].forEach(ev => path.addListener(ev, routeChanged));
   routeLine.addListener('rightclick', e => { if (e.vertex != null) routeLine.getPath().removeAt(e.vertex); });
   routeLine.addListener('click', e => { if (e.vertex != null) { vertexMenu(e.vertex); return; } if (drawing) addDrawPoint(e.latLng); });   // 점 = 점 메뉴, 선 = 끼워 넣기
@@ -1455,6 +1464,183 @@ async function cutCourse(v) {
   await $('bRSave').onclick({ keep: true }); markLayer(lid);
   toast(`✂️ 잘랐습니다: 지금 코스는 앞부분, 뒷부분은 '${part2.name}'(으)로 저장`);
 }
+// ---------- ⬚ 범위 선택: 고치는 중이면 점, 아니면 선(조각) ----------
+let boxMode = false, selIdx = new Set(), selPrev = null, selMk = [], selLines = [], selOp = false, selMoving = false, boxJust = 0;
+function setBoxMode(on) {
+  boxMode = on; if (mapCtl && mapCtl.bB) mapCtl.bB.classList.toggle('on', on);
+  map.setOptions({ draggableCursor: on ? 'crosshair' : (drawing ? 'crosshair' : null), draggable: !on, gestureHandling: on ? 'none' : 'greedy' });   // 켜 있는 동안 끌기 = 네모 (폰 손가락도)
+  map.getDiv().style.touchAction = on ? 'none' : '';
+  toast(on ? '⬚ 범위 선택: 지도를 끌어 네모를 그리세요 (고치는 중엔 점, 아닐 땐 선) · ⬚ 다시 누르면 끔' : '⬚ 범위 선택 끔');
+}
+function pxToLL(x, y) {
+  const b = map.getBounds && map.getBounds(); if (!b) return null;
+  const el = map.getDiv(), W = el.clientWidth || 1, H = el.clientHeight || 1, ne = b.getNorthEast(), sw = b.getSouthWest();
+  let e = ne.lng(), w = sw.lng(); if (e < w) e += 360;
+  const my = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360)), yN = my(ne.lat()), yS = my(sw.lat());
+  const yy = yN - (yN - yS) * y / H; let lng = w + (e - w) * x / W; if (lng > 180) lng -= 360;
+  return [(2 * Math.atan(Math.exp(yy)) - Math.PI / 2) * 180 / Math.PI, lng];
+}
+function makeBox(x0, y0, x1, y1) {
+  const a = pxToLL(Math.min(x0, x1), Math.min(y0, y1)), c = pxToLL(Math.max(x0, x1), Math.max(y0, y1)); if (!a || !c) return null;
+  return { n: a[0], s: c[0], w: a[1], e: c[1] };
+}
+const inBox = (p, bx) => p[0] <= bx.n && p[0] >= bx.s && (bx.w <= bx.e ? (p[1] >= bx.w && p[1] <= bx.e) : (p[1] >= bx.w || p[1] <= bx.e));
+function editingNow() { return !!(routeLine && (curRoute || drawing || routePts().length)); }
+function initBoxSelect() {
+  const el = map.getDiv(); let st = null, rect = null;
+  const pos = e => { const r = el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const draw = (x, y) => { Object.assign(rect.style, { left: Math.min(st.x, x) + 'px', top: Math.min(st.y, y) + 'px', width: Math.abs(x - st.x) + 'px', height: Math.abs(y - st.y) + 'px' }); };
+  el.addEventListener('pointerdown', e => {
+    if (!(boxMode || e.shiftKey) || e.button > 0) return;
+    if (e.target.closest && e.target.closest('.mapCtl, .gm-style-iw, .gm-style-iw-c, button, a')) return;
+    e.preventDefault(); e.stopPropagation();
+    const [x, y] = pos(e); st = { x, y, add: e.shiftKey && !boxMode ? true : e.shiftKey };
+    rect = document.createElement('div'); rect.className = 'selRect'; el.appendChild(rect); draw(x, y);
+    try { el.setPointerCapture(e.pointerId); } catch (er) {}
+    map.setOptions({ draggable: false, gestureHandling: 'none' });
+  }, true);
+  el.addEventListener('pointermove', e => { if (!st) return; e.preventDefault(); e.stopPropagation(); const [x, y] = pos(e); draw(x, y); }, true);
+  const end = e => {
+    if (!st) return; e.preventDefault(); e.stopPropagation();
+    const [x, y] = pos(e), s0 = st; st = null; rect.remove(); rect = null;
+    if (!boxMode) map.setOptions({ draggable: true, gestureHandling: 'greedy' }); boxJust = Date.now();
+    if (Math.abs(x - s0.x) < 6 && Math.abs(y - s0.y) < 6) return;
+    const bx = makeBox(s0.x, s0.y, x, y); if (!bx) return;
+    if (editingNow()) selectPoints(bx, s0.add); else selectLines(bx, s0.add);
+  };
+  el.addEventListener('pointerup', end, true); el.addEventListener('pointercancel', end, true);
+  el.addEventListener('click', e => { if (Date.now() - boxJust < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
+  const cur = on => { if (!boxMode) map.setOptions({ draggableCursor: on ? 'crosshair' : (drawing ? 'crosshair' : null) }); };
+  document.addEventListener('keydown', e => { if (e.key === 'Shift') cur(true); if (e.key === 'Escape' && (selIdx.size || selLines.length)) { clearSel(); clearLineSel(); } });
+  document.addEventListener('keyup', e => { if (e.key === 'Shift') cur(false); });
+}
+// 점 선택
+function selectPoints(bx, add) {
+  const a = routePts(); if (!add) selIdx.clear();
+  a.forEach((p, i) => { if (inBox(p, bx)) selIdx.add(i); });
+  showSel(); if (!selIdx.size) toast('네모 안에 고치는 선의 점이 없습니다');
+}
+function showSel() {
+  selMk.forEach(m => m.setMap(null)); selMk = [];
+  const a = routePts(); [...selIdx].forEach(i => { if (i >= a.length) selIdx.delete(i); });
+  selPrev = selIdx.size ? a.map(p => p.slice()) : null;
+  const list = [...selIdx].sort((x, y) => x - y), step = Math.max(1, Math.ceil(list.length / 1500));
+  list.forEach((i, k) => { if (k % step) return; selMk.push(new google.maps.Marker({ map, position: { lat: a[i][0], lng: a[i][1] }, clickable: false, zIndex: 950,
+    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 5, fillColor: '#e8590c', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 1.5 } })); });
+  const on = selIdx.size > 0; $('selBar').classList.toggle('on', on);
+  if (on) {
+    $('selTxt').textContent = `점 ${selIdx.size}개 선택`;
+    const L = layerOf(editLayerId());
+    $('sCut').innerHTML = '<option value="">✂️ 떼어 내기</option>' + layers.map(x => `<option value="${x.id}">✂️ 새 조각으로 → ${esc(x.name)}${L && x.id === L.id ? ' (이 레이어)' : ''}</option>`).join('');
+    $('sCut').style.display = routeClosed ? 'none' : '';
+  }
+}
+function clearSel() { selIdx.clear(); selPrev = null; selMk.forEach(m => m.setMap(null)); selMk = []; if ($('selBar')) $('selBar').classList.remove('on'); }
+function selDragged(i) {
+  if (selMoving || selOp || !selPrev || !selIdx.has(i) || selIdx.size < 2) return;
+  const a = routePts(); if (!a[i] || !selPrev[i]) return;
+  const dl = a[i][0] - selPrev[i][0], dg = a[i][1] - selPrev[i][1]; if (!dl && !dg) return;
+  const path = routeLine.getPath(), wm = histMute; selMoving = true; histMute = true;
+  selIdx.forEach(j => { if (j !== i && selPrev[j]) path.setAt(j, new google.maps.LatLng(selPrev[j][0] + dl, selPrev[j][1] + dg)); });
+  histMute = wm; selMoving = false;
+  setTimeout(showSel, 0);   // 표시 다시 (routeChanged 가 한 번에 되돌리기 기록)
+}
+const runs = idx => { const out = []; let cur = null; idx.forEach(i => { if (cur && i === cur[cur.length - 1] + 1) cur.push(i); else out.push(cur = [i]); }); return out; };
+$('sClr').onclick = () => clearSel();
+$('sDel').onclick = () => {
+  const a = routePts(), rest = a.filter((p, i) => !selIdx.has(i));
+  if (rest.length < (routeClosed ? 3 : 2)) { toast('점이 너무 적게 남습니다 · 이 부분 전체를 지우려면 🗑 이 부분 지우기'); return; }
+  const n = selIdx.size; selOp = true; setRoutePath(rest); selOp = false; clearSel(); toast(`🗑 점 ${n}개를 지웠습니다 (↶ 되돌리기 가능)`);
+};
+$('sThin').onclick = () => {
+  const a = routePts(), out = []; let i = 0, before = a.length;
+  const sel = [...selIdx].sort((x, y) => x - y), rs = runs(sel), startOf = new Map(rs.map(r => [r[0], r]));
+  while (i < a.length) { const r = startOf.get(i); if (r && r.length >= 3) { simplify(r.map(j => a[j]), 3).forEach(p => out.push(p)); i = r[r.length - 1] + 1; } else out.push(a[i++]); }
+  if (out.length === before) { toast('줄일 점이 없습니다 (선택이 짧거나 이미 성깁니다)'); return; }
+  selOp = true; setRoutePath(out); selOp = false; clearSel(); toast(`〰 점 ${before - out.length}개를 줄였습니다 (↶ 되돌리기 가능)`);
+};
+$('sCut').onchange = async () => {
+  const to = $('sCut').value; $('sCut').value = ''; if (!to || routeClosed) return;
+  const a = routePts(), lid = editLayerId(), L = layerOf(lid), T = layerOf(to);
+  if ((L && L.locked) || (T && T.locked)) { toast('🔒 잠긴 레이어입니다'); return; }
+  const sel = [...selIdx].sort((x, y) => x - y), keepIdx = a.map((p, i) => i).filter(i => !selIdx.has(i));
+  const cutRuns = runs(sel).filter(r => r.length >= 2), keepRuns = runs(keepIdx).filter(r => r.length >= 2);
+  if (!cutRuns.length) { toast('떼어 낼 구간은 점이 2개 이상이어야 합니다'); return; }
+  if (!keepRuns.length) { toast('전부 선택했습니다 · 이 부분을 통째로 옮기려면 ↪ 다른 레이어로'); return; }
+  const kind = curRoute && curRoute.kind === 'rec' ? 'rec' : undefined, t = Date.now();
+  const mkPiece = (pts, layer, k) => ({ id: 'r' + t.toString(36) + k, name: uniqueName(layerOf(layer).name, layer, null), pts, layer, country: countryAt(pts[0][0], pts[0][1]) || null, updated: t, kind });
+  cutRuns.forEach((r, k) => routes.push(mkPiece(r.map(j => a[j]), to, 'c' + k)));
+  keepRuns.slice(1).forEach((r, k) => routes.push(mkPiece(r.map(j => a[j]), lid, 'k' + k)));   // 가운데를 떼면 남은 앞·뒤가 이어지지 않게 따로
+  selOp = true; setRoutePath(keepRuns[0].map(j => a[j])); selOp = false; clearSel();
+  await $('bRSave').onclick({ keep: true }); markLayer(lid); markLayer(to);
+  toast(`✂️ ${cutRuns.length}구간을 떼어 '${T.name}' 레이어에 새 조각으로 넣었습니다`);
+};
+// 선(조각) 선택
+function selectLines(bx, add) {
+  if (!add) selLines = [];
+  allCourses().forEach(r => {
+    const L = layerOf(r.layer); if (!L || !L.visible || !r.pts || selLines.includes(r.id)) return;
+    if (ctyF() && !ptsInCty(r.pts, ctyF())) return;
+    if (r.pts.some(p => inBox(p, bx))) selLines.push(r.id);
+  });
+  hiliteLines(); showLineSel();
+  if (!selLines.length) toast('네모에 걸린 선이 없습니다 (☑ 숨긴 레이어는 고르지 않습니다)');
+  else $('routeBox').open = true;
+}
+function hiliteLines() {
+  const S = new Set(selLines);
+  layerLines.concat([...segLines.values()]).forEach(pl => { if (!pl.__cid) return; const on = S.has(pl.__cid); pl.setOptions({ strokeWeight: on ? Math.max(8, pl.__w + 4) : pl.__w, strokeOpacity: on ? 1 : pl.__o, zIndex: on ? 30 : undefined }); });
+}
+function showLineSel() {
+  const on = selLines.length > 0; $('lineSel').classList.toggle('on', on); if (!on) return;
+  const cs = selLines.map(courseById).filter(Boolean), ls = [...new Set(cs.map(c => c.layer))];
+  const len = cs.filter(c => !c.closed).reduce((x, c) => x + pathLen(c.pts), 0);
+  $('lsTxt').textContent = `선 ${cs.length}개 선택${len ? ' · ' + fmtLen(len) : ''}${ls.length > 1 ? ` · 레이어 ${ls.length}개` : ''}`;
+  $('lsMove').innerHTML = '<option value="">↪ 다른 레이어로</option>' + layers.map(x => `<option value="${x.id}">→ ${esc(x.name)}</option>`).join('');
+  $('lsJoin').style.display = cs.length > 1 ? '' : 'none';
+}
+function clearLineSel() { if (!selLines.length) return; selLines = []; hiliteLines(); showLineSel(); }
+$('lsClr').onclick = () => clearLineSel();
+async function lineSelDone(msg) { selLines = []; showLineSel(); saveSegMeta(); await saveRoutes(); renderRoutes(); toast(msg); }
+$('lsDel').onclick = async () => {
+  const cs = selLines.map(courseById).filter(Boolean); if (!cs.length) return;
+  if (cs.some(c => layerOf(c.layer) && layerOf(c.layer).locked)) { toast('🔒 잠긴 레이어의 선이 들어 있습니다'); return; }
+  if (!confirm(`선택한 선 ${cs.length}개를 지울까요?\n(📷 캡처는 그대로 · 파일은 레이어 💾 할 때 반영)`)) return;
+  cs.forEach(c => { if (c.kind === 'rec' && c.seg != null) segMeta[c.seg].del = true; else routes = routes.filter(x => x.id !== c.id); markLayer(c.layer); });
+  await lineSelDone(`🗑 선 ${cs.length}개를 지웠습니다 · 파일은 레이어 💾`);
+};
+$('lsMove').onchange = async () => {
+  const to = $('lsMove').value; $('lsMove').value = ''; if (!to) return;
+  const cs = selLines.map(courseById).filter(Boolean).filter(c => c.layer !== to); if (!cs.length) { toast('이미 그 레이어에 있습니다'); return; }
+  cs.forEach(c => {
+    const from = c.layer, nn = uniqueName(layerOf(to).name, to, c.id);
+    if (c.kind === 'rec' && c.seg != null) Object.assign(segMeta[c.seg], { layer: to, name: nn });
+    else Object.assign(routes.find(q => q.id === c.id), { layer: to, name: nn, updated: Date.now() });
+    markLayer(from);
+  });
+  markLayer(to); await lineSelDone(`↪ 선 ${cs.length}개를 '${layerOf(to).name}' 레이어로 옮겼습니다`);
+};
+$('lsJoin').onclick = async () => {
+  let cs = selLines.map(courseById).filter(Boolean);
+  if (cs.some(c => c.closed)) { toast('닫힌 도형은 이을 수 없습니다 · 열린 선만 골라 주세요'); return; }
+  if (cs.length < 2) return;
+  const lid = cs[0].layer, L = layerOf(lid); if (L && L.locked) { toast('🔒 잠긴 레이어입니다'); return; }
+  const many = new Set(cs.map(c => c.layer)).size > 1;
+  if (!confirm(`선 ${cs.length}개를 가까운 끝끼리 이어 한 선으로 만들까요?${many ? `\n(여러 레이어에 걸쳐 있어 '${L.name}' 레이어로 모읍니다)` : ''}`)) return;
+  const d = (p, q) => dist(+p[0], +p[1], +q[0], +q[1]);
+  let chain = cs[0].pts.map(p => p.slice()); const rest = cs.slice(1);
+  while (rest.length) {
+    let best = null;
+    rest.forEach((c, k) => { const a = c.pts, h = chain[0], t = chain[chain.length - 1];
+      [[d(t, a[0]), k, 'tail', false], [d(t, a[a.length - 1]), k, 'tail', true], [d(h, a[a.length - 1]), k, 'head', false], [d(h, a[0]), k, 'head', true]].forEach(o => { if (!best || o[0] < best[0]) best = o; }); });
+    const c = rest.splice(best[1], 1)[0]; let a = c.pts.map(p => p.slice()); if (best[3]) a.reverse();
+    chain = best[2] === 'tail' ? chain.concat(a) : a.concat(chain);
+  }
+  const allRec = cs.every(c => c.kind === 'rec');
+  cs.forEach(c => { if (c.kind === 'rec' && c.seg != null) segMeta[c.seg].del = true; else routes = routes.filter(x => x.id !== c.id); markLayer(c.layer); });
+  routes.push({ id: 'r' + Date.now().toString(36) + 'j', name: uniqueName(L.name, lid, null), pts: chain, layer: lid, country: countryAt(+chain[0][0], +chain[0][1]) || null, updated: Date.now(), kind: allRec ? 'rec' : undefined });
+  markLayer(lid); await lineSelDone(`🔗 선 ${cs.length}개를 한 선으로 이었습니다 (${fmtLen(pathLen(chain))})`);
+};
 function updateEditBar() {
   const eb = $('editBar'); if (!eb) return;
   const on = !!(curRoute || drawing || (routeLine && routePts().length) || rf);
@@ -1470,6 +1656,7 @@ function updateEditBar() {
 }
 function endEdit() {
   if (rf) setRouteFollow(false);
+  clearSel();
   curRoute = null; $('rName').value = ''; setDrawing(false);
   histMute = true; setRoutePath([], false); histMute = false; resetHist(); renderRoutes();
 }
@@ -1932,9 +2119,11 @@ function drawLayerLines() {
     const po = { map, path: r.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: L.color, strokeOpacity: 0.8, strokeWeight: r.kind === 'rec' ? 3 : r.closed ? 3 : 5, zIndex: 14, clickable: true };
     const pl = r.closed ? new google.maps.Polygon({ ...po, fillColor: L.color, fillOpacity: 0.1 }) : new google.maps.Polyline(po);
     pl.addListener('click', e => courseClick(r.id, e));
+    pl.__cid = r.id; pl.__w = po.strokeWeight; pl.__o = 0.8;
     layerLines.push(pl);
   });
   drawAllTrails(); applyShotVis();
+  if (!FLOAT && typeof selLines !== 'undefined' && selLines.length) hiliteLines();
   fstate();
 }
 function courseClick(id, e) {
@@ -1951,6 +2140,7 @@ function simplify(a, tol) {
 }
 function openCourse(r, force) {
   if (!r) return;
+  clearLineSel();
   if (!force && (!curRoute || r.id !== curRoute.id) && editingDirty() && !confirm('지금 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) return;
   let p = r.pts;
   if (r.kind === 'rec' && r.seg === meta.seg) forceSeg = true;   // 지금 기록 중인 토막을 고치면 이후 기록은 새 토막으로
@@ -2834,11 +3024,13 @@ function initMapControls() {
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
   const bU = mkBtn('↶', '되돌리기', () => undoEdit());
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기 (저장한 노선·GPX 파일은 그대로)', clearMapRoutes);
-  box2.append(bD, bU, bX);
-  mapCtl = { bMe, bSv, bGo, bD, bU };
+  const bB = mkBtn('⬚', '범위 선택 켜기/끄기: 끌어서 네모 안의 점(고치는 중) 또는 선 고르기 · PC는 Shift + 끌기', () => setBoxMode(!boxMode));
+  box2.append(bD, bU, bB, bX);
+  mapCtl = { bMe, bSv, bGo, bD, bU, bB };
   map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);
   map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
   const cross = document.createElement('div'); cross.id = 'mapCross'; map.getDiv().appendChild(cross);   // 지도 가운데 + 표시
+  initBoxSelect();
 }
 // 🎯 지도를 지금 스트리트뷰 위치로 (그리고 다시 따라가기)
 function mapToPano() {

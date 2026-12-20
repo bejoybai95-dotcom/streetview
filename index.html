@@ -617,7 +617,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-20c';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-20d';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -689,6 +689,7 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     if (!m || !pano) return;
     if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); fstate(); poiSendAll(); if (!floatWin) document.body.classList.add('noSide'); }
     else if (m.t === 'go') { teleport = true; pano.setPosition({ lat: m.lat, lng: m.lng }); }
+    else if (m.t === 'set' && m.k === 'shots') { DB.getSetting('shots').then(v => { if (v) { shots = v; rebuildShotMarkers(); if (vidNow && $('vidCard').style.display !== 'none') { const x = shots.find(q => isVid(q) && q.lat === vidNow.lat && q.lng === vidNow.lng); if (x) { vidNow = x; openVidCard(x, true); } } } }).catch(() => {}); }
     else if (m.t === 'rAdd') addDrawPoint(new google.maps.LatLng(m.lat, m.lng));
     else if (m.t === 'rPath') setRoutePath(m.pts);
     else if (m.t === 'rUndo') $('bUndo').click();
@@ -726,6 +727,7 @@ async function initFloat() {
     fm.forEach(m => m.setMap(null)); fm = [];
     shots = (await DB.getSetting('shots').catch(() => null)) || [];
     shots.forEach((sh, i) => {
+      if (isVid(sh)) return;
       const L = layers.length ? shotLayer(sh) : null; if (L && !L.visible) return;
       const go = () => fsend({ t: 'goShot', i });
       const m = new google.maps.Marker({ map, position: { lat: sh.lat, lng: sh.lng }, title: sh.memo || sh.when, label: { text: '📷', fontSize: '15px' }, zIndex: 900,
@@ -733,7 +735,9 @@ async function initFloat() {
       m.addListener('click', go); fm.push(m);
       if (sh.memo) fm.push(memoLabel(sh.lat, sh.lng, sh.memo, go));
     });
+    drawVids(); if (vidNow && $('vidCard').style.display !== 'none') { const v = shots.find(x => isVid(x) && x.lat === vidNow.lat && x.lng === vidNow.lng); if (v) { vidNow = v; openVidCard(v, true); } }
   };
+  { let vzT = 0; map.addListener('zoom_changed', () => { clearTimeout(vzT); vzT = setTimeout(drawVids, 250); }); }
   floatCourseClick = (id, e) => {
     if (st.route.drawing) fsend({ t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() });
     else if (!st.edDirty || confirm('본 창에서 그리던 코스에 저장 안 한 수정이 있습니다.\n버리고 이 코스를 열까요?')) fsend({ t: 'openCourse', id });
@@ -1006,8 +1010,9 @@ function drawVids() {
 }
 // 카드
 let vidNow = null, vidShowAll = false;
-function vidSorted(sh) { return sh.vlinks.map((l, i) => [l, i]).sort((a, b) => (b[0].star ? 1 : 0) - (a[0].star ? 1 : 0) || a[1] - b[1]); }
-async function vidSave(sh) { await saveShots(); markLayer(sh.layer || 'LT'); drawVids(); }
+const isKoLink = l => /[\uac00-\ud7a3]/.test((l.title || '') + ' ' + (l.ch || '')) || /(^|\.)(naver\.com|brunch\.co\.kr|tistory\.com|daum\.net|kakao\.com)$/.test(hostOf(l.u) || '') || /(^|\/)ko(\/|$)/.test((l.u || '').replace(/^https?:\/\/[^/]+/, ''));
+function vidSorted(sh) { return sh.vlinks.map((l, i) => [l, i]).sort((a, b) => (b[0].star ? 1 : 0) - (a[0].star ? 1 : 0) || (isKoLink(b[0]) ? 1 : 0) - (isKoLink(a[0]) ? 1 : 0) || a[1] - b[1]); }
+async function vidSave(sh) { if (FLOAT) { await DB.setSetting('shots', shots).catch(console.error); drawVids(); return; } await saveShots(); markLayer(sh.layer || 'LT'); drawVids(); }
 function openVidCard(sh, keepPlayer) {
   vidNow = sh; const c = $('vidCard');
   if (!keepPlayer) { vidShowAll = false; c.querySelector('.vcPlayer').innerHTML = ''; c.querySelector('.vcPlayer').style.display = 'none'; }
@@ -1094,7 +1099,7 @@ function vidMenu(ll) {   // 지도 오른쪽 클릭(폰은 길게 누르기): �
 $('vidCard').querySelector('.vcX').onclick = () => { $('vidCard').style.display = 'none'; $('vidCard').querySelector('.vcPlayer').innerHTML = ''; };
 $('vidCard').querySelector('.vcAddB').onclick = () => vidAddFromInput();
 $('vidCard').querySelector('.vcIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); vidAddFromInput(); } e.stopPropagation(); });
-$('vidCard').querySelector('.vcGoSv').onclick = () => { if (!vidNow) return; teleport = true; pano.setPosition({ lat: vidNow.lat, lng: vidNow.lng }); };
+$('vidCard').querySelector('.vcGoSv').onclick = () => { if (!vidNow) return; if (FLOAT) { fsend({ t: 'go', lat: vidNow.lat, lng: vidNow.lng }); return; } teleport = true; pano.setPosition({ lat: vidNow.lat, lng: vidNow.lng }); };
 $('vidCard').querySelector('.vcRen').onclick = async () => { const sh = vidNow; if (!sh) return; const v = prompt('영상 점 이름', sh.memo || ''); if (v === null) return; sh.memo = cleanName(v) || sh.memo; await vidSave(sh); openVidCard(sh, true); };
 $('vidCard').querySelector('.vcDelPt').onclick = async () => { const sh = vidNow; if (!sh) return; if (!confirm(`'${sh.memo}' 영상 점과 링크 ${sh.vlinks.length}개를 지울까요?`)) return; const i = shots.indexOf(sh); if (i >= 0) shots.splice(i, 1); $('vidCard').style.display = 'none'; await vidSave(sh); toast('🗑 영상 점을 지웠습니다'); };
 // 📍 지금 위치 표시 (나라_도시 자동)
@@ -3772,8 +3777,9 @@ function onPos(p) {
 // 지도·스트리트뷰를 전체화면으로 보면 안내 문구도 그 안에 보이게 옮김
 document.addEventListener('fullscreenchange', () => {
   const fe = document.fullscreenElement, t = $('toast');
-  if (fe && fe !== document.documentElement && fe !== document.body) { fe.appendChild(t); t.classList.add('fs'); }
-  else { $('app').appendChild(t); t.classList.remove('fs'); }
+  const cards = ['vidCard', 'placeCard', 'poiCard'].map($).filter(Boolean);
+  if (fe && fe !== document.documentElement && fe !== document.body) { fe.appendChild(t); t.classList.add('fs'); cards.forEach(c => fe.appendChild(c)); }
+  else { $('app').appendChild(t); t.classList.remove('fs'); cards.forEach(c => $('app').insertBefore(c, t)); }
 });
 
 // ⤢ 앱 전체 꽉 찬 화면: 로드뷰·지도를 함께 보면서 주소창·탭까지 숨김(폰에서 특히). 로드뷰만/지도만 최대화는 따로 그대로.

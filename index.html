@@ -2110,7 +2110,7 @@ const normPts = a => a.map(q => q.length > 2 && q[2] != null ? [r6(q[0]), r6(q[1
 const shotKey = sh => `${sh.when}|${(+sh.lat).toFixed(6)},${(+sh.lng).toFixed(6)}`;
 const pieceHash = p => hsh({ ...p, updated: undefined });
 async function gh(path, opt = {}) {
-  const res = await fetch(`https://api.github.com/repos/${ghRepo()}/${path}`, { method: opt.method || 'GET', cache: 'no-store', body: opt.body ? JSON.stringify(opt.body) : undefined,
+  const res = await fetch(`https://api.github.com/repos/${ghRepo()}${path ? '/' + path : ''}`, { method: opt.method || 'GET', cache: 'no-store', body: opt.body ? JSON.stringify(opt.body) : undefined,
     headers: { Authorization: 'Bearer ' + ghTok(), 'X-GitHub-Api-Version': '2022-11-28', Accept: opt.raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', ...(opt.body ? { 'Content-Type': 'application/json' } : {}) } });
   if (res.status === 404 && opt.ok404) return null;
   if (!res.ok) { const e = new Error('GitHub ' + res.status); e.status = res.status; try { e.msg = (await res.json()).message; } catch (x) {} throw e; }
@@ -2294,7 +2294,7 @@ function syncInit() {
       if (!info.private && !confirm('⚠ 이 저장소는 공개(Public)입니다. 다니신 길과 메모를 누구나 볼 수 있습니다.\n그래도 쓸까요? (비공개 저장소를 권합니다)')) return;
       toast(`🔗 '${repo}' 에 연결했습니다 · 맞추는 중…`); syncNow('button');
     } catch (err) {
-      const t = err.status === 401 ? '토큰이 맞지 않거나 만료됐습니다' : err.status === 404 ? '저장소를 찾지 못했습니다. 이름이 맞는지, 토큰에 이 저장소가 들어 있는지 확인해 주세요' : '연결하지 못했습니다 (' + (err.msg || err.message) + ')';
+      const t = err.status === 401 ? '토큰이 맞지 않거나 만료됐습니다' : err.status === 404 ? '저장소를 찾지 못했습니다. 이름이 맞는지, 토큰에 이 저장소가 들어 있는지 확인해 주세요' : !err.status ? 'GitHub에 닿지 못했습니다 (Failed to fetch). 인터넷 연결, 또는 광고 차단·보안 확장 프로그램이 api.github.com 을 막고 있는지 확인해 주세요' : '연결하지 못했습니다 (' + (err.msg || err.message) + ')';
       setSyncState('⚠ ' + t, 'err'); alert(t);
     }
   };

@@ -46,6 +46,17 @@
   #pGrip.drag { background: #d6e4ff; }
   #pGrip { position: relative; z-index: 3; }
   #panel.sized { max-height: none !important; }
+  /* 설정 칸을 지도 오른편에 (body.pRight) */
+  body.pRight #side { display: grid; grid-template-columns: minmax(0, 1fr) 14px auto; grid-template-rows: auto minmax(0, 1fr); }
+  body.pRight #searchBar { grid-column: 1; grid-row: 1; }
+  body.pRight #map { grid-column: 1; grid-row: 2; min-height: 0 !important; }
+  body.pRight #pGrip { grid-column: 2; grid-row: 1 / 3; height: auto; width: 14px; flex-direction: column; cursor: ew-resize; border-top: 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  body.pRight #pGrip span { width: 5px; height: 46px; }
+  body.pRight #pGrip em { writing-mode: vertical-rl; }
+  body.pRight #panel { grid-column: 3; grid-row: 1 / 3; max-height: none; width: 340px; min-width: 0; border-top: 0; }
+  body.pRight.resizing, body.pRight.resizing * { cursor: ew-resize !important; }
+  #bPanelPos { border: 1px solid #c9d0db; background: #fff; border-radius: 6px; font-size: 11px; padding: 1px 6px; cursor: pointer; color: #344054; }
+  body.pRight #bPanelPos { writing-mode: vertical-rl; padding: 6px 1px; }
   #panel.folded { display: none; }
   #panel { flex: 0 0 auto; max-height: 48%; overflow-y: auto; padding: 12px 14px 16px; border-top: 1px solid var(--line); }
 
@@ -175,6 +186,8 @@
   }
 
   body.stack #map { min-height: 120px; }
+  body.pRight #panel, body.pRight.stack #panel { max-height: none; width: min(340px, 50vw); }
+  body.pRight.stack #map { min-height: 0; }
   /* 📱 폰 캡처 화면: 로드뷰만 꽉 차게 + 주소·좌표 글씨 띠 → 사용자가 폰 캡처(갤러리 저장) */
   body.phoneShot #pano { position: fixed !important; inset: 0 !important; right: 0 !important; bottom: 0 !important; width: auto !important; height: auto !important; max-height: none !important; transform: none !important; z-index: 2147483000; background: #000; }
   body.phoneShot #panoWrap > button, body.phoneShot #panoBtns, body.phoneShot #hud, body.phoneShot #toast, body.phoneShot #shareNow { display: none !important; }
@@ -259,7 +272,7 @@
       <div id="searchRes"></div>
     </div>
     <div id="map"></div>
-    <div id="pGrip" title="위아래로 끌어 크기 조절 · 한 번 누르면 접기/펴기"><span></span><em id="pGripTxt"></em></div>
+    <div id="pGrip" title="끌어서 크기 조절 · 한 번 누르면 접기/펴기"><span></span><em id="pGripTxt"></em><button id="bPanelPos" title="설정 칸을 지도 아래 ↔ 오른편으로">⇥ 오른편으로</button></div>
     <div id="panel">
       <div class="drive">
         <button id="bDrive">▶ 자동 전진</button>
@@ -1214,29 +1227,32 @@ $('bPanoLay').onclick = () => $('bLayout').click();
 $('bLayout').onclick = () => { lsSet('svt_layout', isStack() ? 'side' : 'stack'); applyLayout(); toast(isStack() ? '⇅ 위아래 배치' : '⇆ 좌우 배치'); };
 // ---------- 아래 설정 칸(국가명·자동 전진·노선 …) 크기: 손잡이를 끌어 조절, 한 번 누르면 접기/펴기 ----------
 (() => {
-  const g = $('pGrip'), pn = $('panel'), KEY = () => 'svt_panel_' + (isStack() ? 's' : 'w');
+  const g = $('pGrip'), pn = $('panel'), isR = () => document.body.classList.contains('pRight'), KEY = () => 'svt_panel_' + (isStack() ? 's' : 'w') + (isR() ? 'r' : '');
   const relay = () => { if (typeof relayoutSoon === 'function') relayoutSoon(); };
-  const maxH = () => Math.max(60, $('side').clientHeight - 140);   // 지도 칸이 최소 ~120px은 남도록
+  const maxH = () => isR() ? Math.max(160, $('side').clientWidth - 200) : Math.max(60, $('side').clientHeight - 140);   // 지도 칸이 남도록
+  const dimP = () => isR() ? 'width' : 'height';
   function apply() {
+    document.body.classList.toggle('pRight', lsGet('svt_ppos') === 'right');
     const v = lsGet(KEY());
-    pn.classList.remove('folded', 'sized'); pn.style.height = '';
+    pn.classList.remove('folded', 'sized'); pn.style.height = ''; pn.style.width = '';
     if (v === 'fold') pn.classList.add('folded');
-    else if (v && +v > 0) { pn.classList.add('sized'); pn.style.height = Math.min(+v, maxH()) + 'px'; }
-    $('pGripTxt').textContent = v === 'fold' ? '▲ 펼치기' : '';
+    else if (v && +v > 0) { pn.classList.add('sized'); pn.style[dimP()] = Math.min(+v, maxH()) + 'px'; }
+    $('pGripTxt').textContent = v === 'fold' ? (isR() ? '◀ 펼치기' : '▲ 펼치기') : '';
+    $('bPanelPos').textContent = isR() ? '⤓ 아래로' : '⇥ 오른편으로';
     relay();
   }
   let y0 = 0, h0 = 0, moved = false, dragging = false;
   g.addEventListener('pointerdown', e => {
     e.preventDefault(); g.setPointerCapture(e.pointerId); dragging = true; moved = false;
-    y0 = e.clientY; h0 = pn.classList.contains('folded') ? 0 : pn.getBoundingClientRect().height;
+    y0 = isR() ? e.clientX : e.clientY; h0 = pn.classList.contains('folded') ? 0 : pn.getBoundingClientRect()[dimP()];
     g.classList.add('drag'); document.body.classList.add('resizing');
   });
   g.addEventListener('pointermove', e => {
     if (!dragging) return;
-    const dy = e.clientY - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
-    const h = Math.max(0, Math.min(maxH(), h0 - dy));   // 위로 끌면 커지고, 아래로 끌면 작아짐
-    if (h < 30) { pn.classList.add('folded'); }
-    else { pn.classList.remove('folded'); pn.classList.add('sized'); pn.style.height = h + 'px'; }
+    const dy = (isR() ? e.clientX : e.clientY) - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
+    const h = Math.max(0, Math.min(maxH(), h0 - dy));   // 위(왼쪽)로 끌면 커지고, 아래(오른쪽)로 끌면 작아짐
+    if (h < (isR() ? 80 : 30)) { pn.classList.add('folded'); }
+    else { pn.classList.remove('folded'); pn.classList.add('sized'); pn.style[dimP()] = h + 'px'; }
     relay();
   });
   const end = e => {
@@ -1245,10 +1261,21 @@ $('bLayout').onclick = () => { lsSet('svt_layout', isStack() ? 'side' : 'stack')
       const v = lsGet(KEY());
       if (v === 'fold') lsSet(KEY(), lsGet(KEY() + '_last') || ''); else { lsSet(KEY() + '_last', v || ''); lsSet(KEY(), 'fold'); }
     } else if (pn.classList.contains('folded')) { lsSet(KEY() + '_last', String(Math.round(h0)) ); lsSet(KEY(), 'fold'); }
-    else lsSet(KEY(), String(Math.round(pn.getBoundingClientRect().height)));
+    else lsSet(KEY(), String(Math.round(pn.getBoundingClientRect()[dimP()])));
     apply();
   };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  const pb = $('bPanelPos');
+  pb.addEventListener('pointerdown', e => e.stopPropagation());
+  pb.onclick = e => {
+    e.stopPropagation();
+    const toR = !isR(); lsSet('svt_ppos', toR ? 'right' : '');
+    // 오른편으로 옮기면 지도 쪽이 좁아지지 않게 그만큼 넓힘 (좌우 배치일 때)
+    if (!isStack()) { const k = window.innerWidth >= 900 ? 'svt_side' : 'svt_side_narrow', cur = $('side').getBoundingClientRect().width;
+      const w = setSide(cur + (toR ? 354 : -354)); lsSet(k, String(w)); }
+    apply(); toast(toR ? '⇥ 설정 칸을 지도 오른편으로 옮겼습니다' : '⤓ 설정 칸을 지도 아래로 옮겼습니다');
+    if (window.google && map) setTimeout(() => google.maps.event.trigger(map, 'resize'), 80);
+  };
   g.addEventListener('dblclick', () => { lsSet(KEY(), ''); apply(); toast('설정 칸 크기를 처음대로 되돌렸습니다'); });
   autoStack.addEventListener('change', apply);
   const ol = $('bLayout').onclick; $('bLayout').onclick = () => { ol(); apply(); };

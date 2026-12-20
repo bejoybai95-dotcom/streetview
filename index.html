@@ -82,6 +82,12 @@
   #bSaveAll.dirty { color: #e8590c; border-color: #e8590c; font-weight: bold; }
   #rList .lcnt { color: #667085; font-size: 11px; white-space: nowrap; } #rList .cdate { color: #98a2b3; font-size: 11px; flex: 0 0 auto !important; }
   #chipVisit.rec { cursor: pointer; color: #fff; }
+  #editBar { display: none; border: 2px solid #1a73e8; border-radius: 10px; padding: 8px; margin: 6px 0 10px; background: #f5f9ff; }
+  #editBar.on { display: block; } #editBar .ebHead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  #editBar #rName { flex: 1; min-width: 120px; } #editBar .ebStat { font-size: 12px; color: #444; white-space: nowrap; }
+  #editBar .row button { padding: 5px 8px; } #editBar button.on { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+  #editBar .keys { margin-top: 4px; }
+  .vmenu { display: flex; flex-direction: column; gap: 4px; font: 13px sans-serif; } .vmenu button { padding: 5px 8px; text-align: left; cursor: pointer; }
   .layTitle { margin-top: 10px; font-weight: bold; font-size: 13px; } .layTitle small { font-weight: normal; color: #667085; }
   #rList .layHead { display: block; font-size: 12px; background: #eef4ff; border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
   #rList .layRow { display: flex; align-items: center; gap: 5px; padding: 6px 2px; border-bottom: 1px solid #dde1e8; font-size: 13px; }
@@ -263,26 +269,27 @@
         <label><input type="checkbox" id="oCover"> 스트리트뷰가 있는 길(파란 선) 보기</label>
       </div>
       <details class="route" id="routeBox">
-        <summary>🚲 자전거 노선 그리기 · GPX</summary>
-        <div class="row">
-          <button id="bDraw">✏️ 그리기</button>
-          <button id="bUndo" title="마지막 점 지우기">↶ 되돌리기</button>
-          <button id="bRNew">＋ 새 노선</button>
-          <span style="align-self:center">거리 <span id="rLen">0m</span> · <span id="rPts">0</span>점<span id="rArea"></span></span>
+        <summary>🗂 레이어 · 코스</summary>
+        <div id="editBar">
+          <div class="ebHead"><b id="ebTitle">✏️ 편집 중</b><input type="text" id="rName" placeholder="코스 이름" maxlength="60" autocomplete="off">
+            <span class="ebStat">거리 <span id="rLen">0m</span> · <span id="rPts">0</span>점<span id="rArea"></span></span></div>
+          <div class="row">
+            <button id="bDraw" title="그리기 켜기/끄기: 지도를 누르면 점 추가">✏️ 그리기</button>
+            <button id="bDrawDir" title="새 점을 코스 끝에 붙일지, 처음에 붙일지">끝에서 ▸</button>
+            <button id="bClosed" title="열린 선 ↔ 닫힌 도형(경계) 바꾸기">⭕ 닫힌 도형</button>
+            <button id="bSnap" title="그리기 중 다른 코스·기록 선 가까이 누르면 그 선 위에 붙임">🧲 붙이기</button>
+            <button id="bUndo" title="되돌리기 (Ctrl+Z)">↶</button><button id="bRedo" title="다시 하기 (Ctrl+Y)">↷</button>
+            <button id="bRSave" class="go" title="고친 내용을 레이어에 넣고 편집 끝 (파일은 레이어 💾 / Ctrl+S)">✔ 완료</button>
+            <button id="bECancel" title="열기 전 상태로 되돌리고 편집 끝">✖ 취소</button>
+            <button id="bRFollow" title="이 코스를 따라 스트리트뷰 자동 이동">▶ 따라가기</button>
+          </div>
+          <div class="keys">흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 또는 <b>그리기 중 선 위 누르기</b> = 끼워 넣기 · <b>점 누르기</b> = 점 메뉴(지우기·자르기·앞/뒤 지우기) · PC 오른쪽 클릭 = 바로 지우기</div>
         </div>
-        <div class="row"><input type="text" id="rName" placeholder="노선 이름 (예: 한강 반포-잠실)" maxlength="60" autocomplete="off">
-          <button id="bRSave">💾 저장</button></div>
-        <div class="row">
-          <button id="bClosed" title="열린 선 ↔ 닫힌 도형(경계) 바꾸기">⭕ 닫힌 도형</button>
-          <button id="bRFollow" class="go">▶ 노선 따라 스트리트뷰</button>
-          <span style="display:none"><button id="bGpx"></button><button id="bGpxIn"></button><button id="bGpxMerge"></button><button id="bViewClear"></button></span>
-          <input type="file" id="gpxIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" hidden>
-          <input type="file" id="gpxMergeIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden>
-        </div>
-        <div class="keys">✏️ 그리기를 켜고 지도를 누르면 점이 찍힙니다. 흰 점 끌기 = 옮기기 · 점 사이 작은 점 끌기 = 점 끼워 넣기 · 점 위 오른쪽 클릭 = 지우기. ⭕ = 닫힌 도형(경계, 면적 계산). 레이어의 코스를 누르면 열려서 고칠 수 있고, ⬇️로 그 코스만 GPX(등산 앱용)로 받습니다.</div>
+        <span style="display:none"><button id="bGpx"></button><button id="bGpxIn"></button><button id="bGpxMerge"></button><button id="bViewClear"></button>
+          <input type="file" id="gpxIn" accept=".gpx" hidden><input type="file" id="gpxMergeIn" accept=".gpx" multiple hidden></span>
         <div class="row" id="rCtyRow"><label for="rCty">🌍 나라별 보기</label> <select id="rCty"><option value="">모든 나라</option></select></div>
         <div class="layTitle">🗂 레이어 <small>(◉ 고른 레이어에 기록·그리기·캡처가 들어감 · ☑ 보이기 · 💾 레이어 저장)</small></div>
-        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bLNew">＋ 새 레이어</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
+        <div class="row"><button id="bSaveAll" title="바뀐 레이어를 모두 파일로 저장 (Ctrl+S)">💾 전체 저장</button><button id="bRNew" title="◉ 레이어에 새 코스 그리기">✏️ 새 코스</button><button id="bLNew">＋ 새 레이어</button><button id="bLOpen" title="GPX 파일을 새 레이어로 열기 (원래 이름·설명을 기억했다가 수정본으로 저장)">📂 GPX 열기</button><button id="bRScan" title="바탕화면 앱 폴더의 코스 폴더에 있는 레이어 파일(GPX)을 다시 읽기">📂 코스 폴더 다시 읽기</button>
           <input type="file" id="layIn" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden></div>
         <div id="rList"></div>
       </details>
@@ -511,7 +518,7 @@ window.initApp = async function () {
     if (pano.getStatus() !== 'OK') toast('이 근처에는 스트리트뷰가 없습니다. 파란 선이 있는 길을 클릭해 보세요.');
   });
   map.addListener('click', e => {
-    if (drawing) { routeLine.getPath().push(e.latLng); return; }   // 노선 그리기 중: 점 찍기
+    if (drawing) { addDrawPoint(e.latLng); return; }   // 노선 그리기 중: 점 찍기(끼워 넣기·붙이기)
     teleport = true; pano.setPosition(e.latLng);
   });
   initRoutes();
@@ -593,7 +600,7 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     if (!m || !pano) return;
     if (m.t === 'hello') { const p = pano.getPosition(); if (p) fsend({ t: 'pos', lat: p.lat(), lng: p.lng(), h: pano.getPov().heading }); fstate(); if (!floatWin) document.body.classList.add('noSide'); }
     else if (m.t === 'go') { teleport = true; pano.setPosition({ lat: m.lat, lng: m.lng }); }
-    else if (m.t === 'rAdd') routeLine.getPath().push(new google.maps.LatLng(m.lat, m.lng));
+    else if (m.t === 'rAdd') addDrawPoint(new google.maps.LatLng(m.lat, m.lng));
     else if (m.t === 'rPath') setRoutePath(m.pts);
     else if (m.t === 'rUndo') $('bUndo').click();
     else if (m.t === 'draw') setDrawing(m.on);
@@ -1257,9 +1264,10 @@ function bearing(a1, o1, a2, o2) {
   return (Math.atan2(y, x) / r + 360) % 360;
 }
 function setRoutePath(list, closed) {
-  if (closed != null && !!closed !== routeClosed) { makeRouteLine(!!closed, list); return; }
-  const path = routeLine.getPath(); path.clear();
-  list.forEach(p => path.push(new google.maps.LatLng(p[0], p[1])));
+  const wasMute = histMute; histMute = true;
+  if (closed != null && !!closed !== routeClosed) makeRouteLine(!!closed, list);
+  else { const path = routeLine.getPath(); path.clear(); list.forEach(p => path.push(new google.maps.LatLng(p[0], p[1]))); }
+  histMute = wasMute; routeChanged();
 }
 function routeChanged() {
   const a = routePts();
@@ -1268,11 +1276,13 @@ function routeChanged() {
   clearTimeout(draftTimer);
   draftTimer = setTimeout(() => DB.setSetting('routeDraft', { id: curRoute && curRoute.id, name: $('rName').value, pts: a }).catch(() => {}), 500);
   if (layers.length) { if (curRoute !== lastCur) { lastCur = curRoute; renderRoutes(); } else renderLayerStatus(); }
+  if (typeof histRecord === 'function') { histRecord(); updateEditBar(); }
 }
 // 편집선: 열린 선(Polyline) 또는 닫힌 도형(Polygon, 끝점 없이 고리). 바꿀 때 새로 만들어 끼움
 let routeClosed = false;
 function makeRouteLine(closed, list) {
   const keep = list || (routeLine ? routePts() : []);
+  const wasMute = typeof histMute !== 'undefined' && histMute; if (typeof histMute !== 'undefined') histMute = true;
   if (routeLine) routeLine.setMap(null);
   const o = { map, path: [], editable: true, strokeColor: '#1a73e8', strokeOpacity: 0.95, strokeWeight: closed ? 4 : 6, zIndex: 20 };
   routeLine = closed ? new google.maps.Polygon({ ...o, fillColor: '#1a73e8', fillOpacity: 0.12 }) : new google.maps.Polyline(o);
@@ -1281,8 +1291,9 @@ function makeRouteLine(closed, list) {
   keep.forEach(p => path.push(new google.maps.LatLng(p[0], p[1])));
   ['insert_at', 'remove_at', 'set_at'].forEach(ev => path.addListener(ev, routeChanged));
   routeLine.addListener('rightclick', e => { if (e.vertex != null) routeLine.getPath().removeAt(e.vertex); });
-  if (closed) routeLine.addListener('click', e => { if (drawing && e.vertex == null && e.edge == null) routeLine.getPath().push(e.latLng); });   // 도형 안을 눌러도 점 찍기
+  routeLine.addListener('click', e => { if (e.vertex != null) { vertexMenu(e.vertex); return; } if (drawing) addDrawPoint(e.latLng); });   // 점 = 점 메뉴, 선 = 끼워 넣기
   if ($('bClosed')) { $('bClosed').classList.toggle('on', routeClosed); $('bClosed').textContent = routeClosed ? '⭕ 닫힌 도형 (켜짐)' : '⭕ 닫힌 도형'; }
+  if (typeof histMute !== 'undefined') histMute = wasMute;
   routeChanged();
 }
 async function initRoutes() {
@@ -1303,7 +1314,7 @@ async function initRoutes() {
 }
 $('routeBox').addEventListener('toggle', () => lsSet('svt_routeOpen', $('routeBox').open ? '1' : '0'));
 function setDrawing(on) {
-  drawing = on;
+  drawing = on; setTimeout(updateEditBar, 0);
   if (mapCtl) mapCtl.bD.classList.toggle('on', on);
   $('bDraw').classList.toggle('on', on);
   $('bDraw').textContent = on ? '✅ 그리기 끝' : '✏️ 그리기';
@@ -1311,10 +1322,99 @@ function setDrawing(on) {
   if (on) { $('routeBox').open = true; toast('✏️ 지도를 누를 때마다 노선 점이 찍힙니다'); }
 }
 $('bDraw').onclick = () => setDrawing(!drawing);
-$('bUndo').onclick = () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); };
+// ---------- 편집 막대: 진짜 되돌리기/다시 하기, 끼워 넣기, 방향, 붙이기, 점 메뉴 ----------
+let hist = [], fut = [], histMute = false, lastSnap = '[false,[]]', drawFromStart = false, snapOn = lsGet('svt_snap') !== '0', vMenu = null;
+function histSnapNow() { return JSON.stringify([routeClosed, routePts()]); }
+function resetHist() { hist = []; fut = []; lastSnap = histSnapNow(); updateEditBar(); }
+function histRecord() {
+  if (histMute) return;
+  const sn = histSnapNow(); if (sn === lastSnap) return;
+  hist.push(lastSnap); if (hist.length > 300) hist.shift(); fut = []; lastSnap = sn;
+}
+function applySnap(sn) { const [cl, a] = JSON.parse(sn); histMute = true; setRoutePath(a, cl); histMute = false; lastSnap = sn; routeChanged(); }
+function undoEdit() { if (!hist.length) { toast('되돌릴 것이 없습니다'); return; } fut.push(lastSnap); applySnap(hist.pop()); }
+function redoEdit() { if (!fut.length) { toast('다시 할 것이 없습니다'); return; } hist.push(lastSnap); applySnap(fut.pop()); }
+$('bUndo').onclick = undoEdit; $('bRedo').onclick = redoEdit;
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
+  if (!$('editBar').classList.contains('on')) return;
+  if (e.key === 'z' || e.key === 'Z') { e.preventDefault(); if (e.shiftKey) redoEdit(); else undoEdit(); }
+  else if (e.key === 'y' || e.key === 'Y') { e.preventDefault(); redoEdit(); }
+});
+$('bDrawDir').onclick = () => { drawFromStart = !drawFromStart; updateEditBar(); toast(drawFromStart ? '◂ 새 점은 코스 처음에 붙습니다' : '새 점은 코스 끝에 붙습니다 ▸'); };
+$('bSnap').onclick = () => { snapOn = !snapOn; lsSet('svt_snap', snapOn ? '1' : '0'); updateEditBar(); toast(snapOn ? '🧲 다른 선 가까이 찍으면 선 위에 붙습니다' : '🧲 붙이기 끔'); };
+// 화면 1픽셀이 몇 m인지(지금 지도 확대 기준)
+const mPerPx = lat => 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, map.getZoom() || 15);
+function nearestOnSeg(p, a, b) {   // p에서 선분 a-b 위 가장 가까운 점과 거리(m)
+  const kx = 111320 * Math.cos(p[0] * Math.PI / 180), ky = 110540;
+  const ax = (a[1] - p[1]) * kx, ay = (a[0] - p[0]) * ky, bx = (b[1] - p[1]) * kx, by = (b[0] - p[0]) * ky;
+  const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy; let t = L2 ? -(ax * dx + ay * dy) / L2 : 0; t = Math.max(0, Math.min(1, t));
+  const x = ax + t * dx, y = ay + t * dy;
+  return { d: Math.hypot(x, y), q: [p[0] + y / ky, p[1] + x / kx], t };
+}
+function snapPoint(p) {   // 보이는 다른 코스·기록 선 위로 붙이기
+  const tol = 14 * mPerPx(p[0]); let best = null;
+  const test = a => { for (let i = 1; i < a.length; i++) { const n = nearestOnSeg(p, a[i - 1], a[i]); if (n.d < tol && (!best || n.d < best.d)) best = n; } };
+  allCourses().forEach(c => { const L = layerOf(c.layer); if (!L || !L.visible || (curRoute && c.id === curRoute.id)) return; test(c.closed ? c.pts.concat([c.pts[0]]) : c.pts); });
+  return best ? best.q : p;
+}
+// 그리기 중 점 찍기: 편집선 가까이면 그 자리에 끼워 넣기, 아니면 끝(또는 처음)에 붙이기. 🧲 켜져 있으면 다른 선 위로
+function addDrawPoint(ll) {
+  let p = [ll.lat(), ll.lng()];
+  const path = routeLine.getPath(), a = routePts(), tol = 12 * mPerPx(p[0]);
+  if (a.length >= 2) {
+    let best = null; const ring = routeClosed ? a.concat([a[0]]) : a;
+    for (let i = 1; i < ring.length; i++) { const n = nearestOnSeg(p, ring[i - 1], ring[i]); if (n.d < tol && n.t > 0.02 && n.t < 0.98 && (!best || n.d < best.d)) best = { ...n, i }; }
+    if (best) { if (snapOn) p = snapPoint(p); path.insertAt(best.i, new google.maps.LatLng(p[0], p[1])); return; }
+  }
+  if (snapOn) p = snapPoint(p);
+  const L2 = new google.maps.LatLng(p[0], p[1]);
+  if (drawFromStart && !routeClosed) path.insertAt(0, L2); else path.push(L2);
+}
+// 점 메뉴: 지우기 · 여기서 자르기 · 앞쪽/뒤쪽 지우기
+function vertexMenu(v) {
+  const a = routePts(); if (v == null || !a[v]) return;
+  if (!vMenu) vMenu = new google.maps.InfoWindow();
+  const box = document.createElement('div'); box.className = 'vmenu';
+  const b = (t, fn) => { const x = document.createElement('button'); x.textContent = t; x.onclick = () => { vMenu.close(); fn(); }; box.appendChild(x); };
+  box.appendChild(Object.assign(document.createElement('b'), { textContent: `점 ${v + 1} / ${a.length}` }));
+  b('🗑 이 점 지우기', () => { if (a.length <= (routeClosed ? 3 : 2)) { toast('점이 더 적어질 수는 없습니다'); return; } routeLine.getPath().removeAt(v); });
+  if (!routeClosed) {
+    if (v > 0) b('⇤ 여기 앞쪽 모두 지우기', () => setRoutePath(a.slice(v)));
+    if (v < a.length - 1) b('⇥ 여기 뒤쪽 모두 지우기', () => setRoutePath(a.slice(0, v + 1)));
+    if (v > 0 && v < a.length - 1) b('✂️ 여기서 잘라 두 코스로', () => cutCourse(v));
+  } else b('✂️ 여기서 열어 열린 선으로', () => { setRoutePath(a.slice(v).concat(a.slice(0, v + 1)), false); toast('닫힌 도형을 이 점에서 열었습니다'); });
+  vMenu.setContent(box); vMenu.setPosition({ lat: a[v][0], lng: a[v][1] }); vMenu.open(map);
+}
+async function cutCourse(v) {
+  const a = routePts(), lid = editLayerId(), L = layerOf(lid);
+  if (L && L.locked) { toast(`🔒 '${L.name}' 레이어는 잠겨 있습니다`); return; }
+  const nm = cleanName($('rName').value) || '코스';
+  const part2 = { id: 'r' + Date.now().toString(36), name: uniqueName(nm + ' (2)', lid, null), pts: a.slice(v), layer: lid, country: countryAt(a[v][0], a[v][1]) || null, updated: Date.now(), kind: curRoute && curRoute.kind === 'rec' ? 'rec' : undefined };
+  routes.push(part2); setRoutePath(a.slice(0, v + 1));
+  await $('bRSave').onclick({ keep: true }); markLayer(lid);
+  toast(`✂️ 잘랐습니다: 지금 코스는 앞부분, 뒷부분은 '${part2.name}'(으)로 저장`);
+}
+function updateEditBar() {
+  const eb = $('editBar'); if (!eb) return;
+  const on = !!(curRoute || drawing || (routeLine && routePts().length) || rf);
+  eb.classList.toggle('on', on);
+  const L = layerOf(editLayerId());
+  $('ebTitle').textContent = rf ? '▶ 따라가는 중' : (curRoute ? `${curRoute.kind === 'rec' ? '🔴' : routeClosed ? '⭕' : '✏️'} 편집 중 · ${L ? L.name : ''}` : `✏️ 새 코스 · ${L ? L.name : ''}`);
+  $('bDraw').classList.toggle('on', drawing); $('bDraw').textContent = drawing ? '✏️ 그리기 켜짐' : '✏️ 그리기';
+  $('bDrawDir').textContent = drawFromStart ? '◂ 처음에서' : '끝에서 ▸'; $('bDrawDir').style.display = routeClosed ? 'none' : '';
+  $('bSnap').classList.toggle('on', snapOn);
+  $('bUndo').disabled = !hist.length; $('bRedo').disabled = !fut.length;
+}
+function endEdit() {
+  if (rf) setRouteFollow(false);
+  curRoute = null; $('rName').value = ''; setDrawing(false);
+  histMute = true; setRoutePath([], false); histMute = false; resetHist(); renderRoutes();
+}
+$('bECancel').onclick = () => { if (editingDirty() && !confirm('고친 내용을 버리고 편집을 끝낼까요?')) return; endEdit(); toast('✖ 편집을 취소했습니다'); };
 $('bRNew').onclick = () => {
   if (routePts().length && !confirm('지금 노선을 지우고 새 노선을 시작할까요?\n(저장하지 않은 점은 사라집니다)')) return;
-  curRoute = null; $('rName').value = ''; setRoutePath([], false); setDrawing(true);
+  curRoute = null; $('rName').value = ''; setRoutePath([], false); resetHist(); setDrawing(true);
 };
 $('bClosed').onclick = () => { const a = routePts(); if (!routeClosed && a.length && a.length < 3) { toast('닫힌 도형은 점이 3개 이상 필요합니다'); return; } makeRouteLine(!routeClosed, a); toast(routeClosed ? '⭕ 닫힌 도형으로 바꿨습니다 (면적 계산)' : '열린 선으로 바꿨습니다'); };
 $('rName').addEventListener('input', routeChanged);
@@ -1708,7 +1808,7 @@ async function removeLayerFile(name) {
 }
 const anyDirty = () => layers.some(L => layerDirty[L.id]) || (routeLine && editingDirty());
 async function saveAllLayers() {
-  if (editingDirty()) await $('bRSave').onclick();
+  if (editingDirty()) await $('bRSave').onclick({ keep: true });
   const ids = layers.filter(L => layerDirty[L.id] || layerErr[L.id]).map(L => L.id);
   if (!ids.length) { toast('💾 저장할 것이 없습니다 (모두 저장됨)'); return; }
   if (!FS_OK) { ids.forEach(id => delete layerDirty[id]); lsSet('svt_ldirty', JSON.stringify(layerDirty)); renderLayerStatus(); toast('이 기기에서는 앱 안에만 저장됩니다'); return; }
@@ -1761,7 +1861,7 @@ function drawLayerLines() {
   fstate();
 }
 function courseClick(id, e) {
-  if (drawing) { routeLine.getPath().push(e.latLng); return; }   // 그리기 중엔 그 자리에 점 찍기
+  if (drawing) { addDrawPoint(e.latLng); return; }   // 그리기 중엔 그 자리에 점 찍기(🧲면 그 선 위)
   openCourse(courseById(id));
 }
 // 기록 코스는 점이 많으면 편집용으로 줄여서(모양은 그대로, 약 2m 오차)
@@ -1780,6 +1880,7 @@ function openCourse(r, force) {
   if (r.kind === 'rec' && p.length > 400) { p = simplify(p, 2); segMeta[r.seg].pts = p.map(q => [+q[0].toFixed(6), +q[1].toFixed(6)]); saveSegMeta(); r = recCourse(r.seg); }
   curRoute = r; $('rName').value = r.name; setRoutePath(r.pts, !!r.closed); fitRoute(); $('routeBox').open = true;
   if (r.country) { $('countryIn').value = r.country; localStorage.setItem('svt_country', r.country); }   // 캡처 이름에도 그 나라가 붙게
+  resetHist();
   const L = layerOf(r.layer);
   toast(`${r.kind === 'rec' ? '🔴' : '✏️'} '${r.name}' 열기 · ${L ? L.name : ''} 레이어${L && L.locked ? ' (🔒 잠김: 고쳐도 저장 안 됨)' : ''}`);
 }
@@ -1816,14 +1917,15 @@ function renderRoutes() {
     const cnt = mk('small', { className: 'lcnt', textContent: [nRec ? `🔴${nRec}` : '', nDraw ? `✏️${nDraw}` : '', nShot ? `📷${nShot}` : ''].filter(Boolean).join(' ') || '비어 있음' });
     const s = mk('button', { id: 'ls_' + L.id, className: 'lsave' });
     s.onclick = async () => {
-      if (editingDirty() && editLayerId() === L.id) { await $('bRSave').onclick(); }
+      if (editingDirty() && editLayerId() === L.id) { await $('bRSave').onclick({ keep: true }); }
       if (!FS_OK) { delete layerDirty[L.id]; lsSet('svt_ldirty', JSON.stringify(layerDirty)); renderLayerStatus(); toast('이 기기에서는 파일로 저장하지 못해 앱 안에만 저장됩니다'); return; }
       const w = await writeLayerFile(L.id, true); toast(w ? `💾 저장: ${w}` : '파일로 저장하지 못했습니다');
     };
     const m = mk('select', { title: '레이어 메뉴' });
-    m.innerHTML = `<option value="">⋯</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">코스별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">다른 레이어에 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
+    m.innerHTML = `<option value="">⋯</option><option value="newc">＋ 이 레이어에 새 코스</option><option value="ren">이름 바꾸기</option><option value="lock">${L.locked ? '잠금 풀기' : '잠그기'}</option><option value="ver">수정본으로 저장 (gpx파일 · ${esc(L.src ? L.src.file : L.name)}_v${L.lastVer ? '…' : '1.0'})</option><option value="each">코스별로 GPX 내보내기 (등산 앱용)</option><option value="copy">복사본으로 저장 (코스\\백업)</option><option value="merge">다른 레이어에 합치기</option><option value="split">나라별로 쪼개기</option><option value="fit">지도에서 전체 보기</option><option value="del">레이어 지우기</option>`;
     m.onchange = async () => {
       const act = m.value; m.value = '';
+      if (act === 'newc') { if (activeLayer !== L.id) setActiveLayer(L.id, true); $('bRNew').click(); return; }
       if (act === 'ren') {
         const v2 = prompt('레이어 이름', L.name); if (v2 === null) return; const nn = cleanName(v2); if (!nn || nn === L.name) return;
         if (layers.some(x => x !== L && x.name === nn)) { alert('같은 이름의 레이어가 있습니다'); return; }
@@ -1831,7 +1933,7 @@ function renderRoutes() {
         if (FS_OK && await readyDir()) { if (await writeLayerFile(L.id, false)) await removeLayerFile(old); }
       } else if (act === 'lock') { L.locked = !L.locked; await saveLayers(); renderRoutes(); }
       else if (act === 'copy') { const w = await writeLayerFile(L.id, true, true); toast(w ? `📄 복사본 저장: ${w}` : '복사본을 저장하지 못했습니다'); }
-      else if (act === 'ver') { if (editingDirty() && editLayerId() === L.id) await $('bRSave').onclick(); const where = await saveVersioned(L); toast(`💾 수정본 저장: ${where}`); renderRoutes(); }
+      else if (act === 'ver') { if (editingDirty() && editLayerId() === L.id) await $('bRSave').onclick({ keep: true }); const where = await saveVersioned(L); toast(`💾 수정본 저장: ${where}`); renderRoutes(); }
       else if (act === 'each') exportEachCourse(L);
       else if (act === 'merge') {
         const others = layers.filter(x => x !== L); if (!others.length) return;
@@ -2053,10 +2155,12 @@ function addRouteRow(box, r) {
     await saveRoutes(); markLayer(r.layer);
   };
   const dl = document.createElement('button'); dl.textContent = '⬇️'; dl.title = '이 코스만 GPX로 (등산 앱용)'; dl.onclick = () => exportCourse(r);
-  row.append(t, dt, open, dl, mv, cty, del); box.appendChild(row);
+  const fl = document.createElement('button'); fl.textContent = '▶'; fl.title = '이 코스를 따라 스트리트뷰'; fl.onclick = () => { if (!cur) openCourse(r); if (curRoute && curRoute.id === r.id && !rf) setRouteFollow(true); };
+  row.append(t, dt, open, fl, dl, mv, cty, del); box.appendChild(row);
 }
 // 💾 저장(노선 칸): 그리던 코스를 그 레이어(새 코스는 ◉ 레이어)에 넣음 — 파일은 레이어 💾 / 전체 저장 때
-$('bRSave').onclick = async () => {
+$('bRSave').onclick = async (ev) => {
+  const keepOpen = !!(ev && ev.keep);
   const a = routePts();
   if (a.length < (routeClosed ? 3 : 2)) { toast(routeClosed ? '닫힌 도형은 점이 3개 이상 필요합니다' : '점을 2개 이상 찍어야 저장할 수 있습니다'); return; }
   const lid = editLayerId(), L = layerOf(lid);
@@ -2068,7 +2172,8 @@ $('bRSave').onclick = async () => {
   else if (curRoute) { const x = routes.find(q => q.id === curRoute.id) || curRoute; Object.assign(x, { name, pts: a, country, closed: routeClosed, updated: Date.now() }); if (!routes.includes(x)) routes.push(x); curRoute = x; }
   else { curRoute = { id: 'r' + Date.now().toString(36), name, pts: a, country, closed: routeClosed, layer: lid, updated: Date.now() }; routes.push(curRoute); }
   await saveRoutes(); routeChanged(); markLayer(lid);
-  toast(`💾 '${name}' → '${L.name}' 레이어 · ${country || '나라 미정'} (${fmtLen(pathLen(a))}) · 파일은 레이어 💾 또는 Ctrl+S`);
+  toast(`✔ '${name}' → '${L.name}' 레이어 · ${country || '나라 미정'} (${routeClosed ? geFmt(geArea(a)) + '㎡' : fmtLen(pathLen(a))}) · 파일은 레이어 💾 또는 Ctrl+S`);
+  if (!keepOpen) endEdit();
 };
 // 📂 코스 폴더 다시 읽기: 코스\*.gpx = 레이어 파일. (예전 방식 코스\나라\*.gpx 도 읽음)
 $('bRScan').onclick = async () => {
@@ -2561,11 +2666,11 @@ function setRouteFollow(on) {
     if (best > 200) i0 = 0;
     rf = { s, i: Math.max(0, i0 - 1), name: cleanName($('rName').value) || '노선' };
     if (best > 200) teleport = true;
-    $('bRFollow').textContent = '⏹ 노선 따라가기 끝'; $('bRFollow').classList.remove('go');
+    $('bRFollow').textContent = '⏹ 따라가기 끝'; $('bRFollow').classList.add('on'); updateEditBar();
     startDrive();
   } else {
     rf = null; stopDrive();
-    $('bRFollow').textContent = '▶ 노선 따라 스트리트뷰'; $('bRFollow').classList.add('go');
+    $('bRFollow').textContent = '▶ 따라가기'; $('bRFollow').classList.remove('on'); updateEditBar();
   }
 }
 $('bRFollow').onclick = () => setRouteFollow(!rf);
@@ -2588,7 +2693,7 @@ function initMapControls() {
   box.append(bMe, bSv, bGo, bFl);
   const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '노선 그리기 켜기/끄기', () => setDrawing(!drawing));
-  const bU = mkBtn('↶', '노선 마지막 점 지우기', () => { const p = routeLine.getPath(); if (p.getLength()) p.pop(); });
+  const bU = mkBtn('↶', '되돌리기', () => undoEdit());
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기 (저장한 노선·GPX 파일은 그대로)', clearMapRoutes);
   box2.append(bD, bU, bX);
   mapCtl = { bMe, bSv, bGo, bD, bU };

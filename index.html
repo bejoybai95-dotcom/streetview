@@ -98,6 +98,11 @@
   #rList .lcnt { color: #667085; font-size: 11px; white-space: nowrap; } #rList .cdate { color: #98a2b3; font-size: 11px; flex: 0 0 auto !important; }
   #chipVisit.rec { cursor: pointer; color: #fff; }
   #chipHere:empty, .country[hidden] { display: none !important; }
+  #chipPoi:empty { display: none; } #chipPoi { pointer-events: auto; cursor: pointer; background: rgba(93,64,55,.88); }
+  #poiCard { display: none; position: absolute; top: 56px; left: 12px; z-index: 6; width: min(330px, calc(100% - 80px)); max-height: 60%; overflow: auto; background: #fff; border-radius: 10px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.35); font-size: 13px; line-height: 1.5; color: #222; }
+  #poiCard b { font-size: 15px; } #poiCard .pcX { float: right; border: 0; background: none; font-size: 15px; cursor: pointer; }
+  #poiCard .pcBody { margin: 6px 0; } #poiCard img { float: right; max-width: 96px; max-height: 96px; margin: 0 0 4px 8px; border-radius: 6px; }
+  #poiCard .pcBtns { display: flex; gap: 8px; align-items: center; clear: both; } #poiCard .pcBtns a { color: #1a73e8; }
   #editBar { display: none; border: 2px solid #1a73e8; border-radius: 10px; padding: 8px; margin: 6px 0 10px; background: #f5f9ff; }
   .selRect { position: absolute; z-index: 1000; border: 2px dashed #e8590c; background: rgba(232,89,12,.08); pointer-events: none; }
   #selBar, #lineSel { display: none; border: 1px solid #f3b38a; background: #fff6ef; border-radius: 8px; padding: 6px 8px; margin-top: 6px; }
@@ -268,9 +273,10 @@
 
 <div id="app">
   <div id="pano"></div>
-  <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
+  <div id="panoBtns"><button id="bPanoFs" title="스트리트뷰 전체화면 / 원래대로 (버튼·☰ 메뉴는 그대로)">⛶</button><button id="bPanoDrive" title="자동 전진 출발/정지">▶</button><button id="bPanoShot" title="지금 화면 캡처 (C)">📷</button><button id="bPanoPoi" title="역사 명소 표시 켜기/끄기 (위키백과)">📜</button><button id="bPanoLay" title="배치 바꾸기">⇆</button><button id="bAllFs" title="앱 전체를 꽉 찬 화면으로 (주소창·탭 숨김)">⤢</button><button id="bDock" title="따로 띄운 지도를 닫고 다시 붙이기">🗺</button><button id="bMenu" title="메뉴 열기/닫기 (국가명·자동 전진·캡처·GPX …)">☰</button></div>
   <div id="floatBar"><b>🗺 지도 창</b><label><input type="checkbox" id="fFollow" checked> 🎯 따라가기</label><label><input type="checkbox" id="fCover"> 파란 선(스트리트뷰 있는 길)</label><small>지도를 누르면 그 자리로 스트리트뷰가 이동 (✏️ 그리기 중에는 노선 점 찍기)</small></div>
-  <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span><span class="chip" id="chipHere" title="지금 위치 (나라는 앱 안 국경으로 자동, 도시는 스트리트뷰 설명에서)"></span></div>
+  <div id="hud"><span class="chip" id="chipDrive">⏸ 정지</span><span class="chip" id="chipVisit">-</span><span class="chip" id="chipHere" title="지금 위치 (나라는 앱 안 국경으로 자동, 도시는 스트리트뷰 설명에서)"></span><span class="chip" id="chipPoi" title="눌러서 요약 보기"></span></div>
+  <div id="poiCard"></div>
   <div id="toast"><span class="chip" id="toastMsg"></span></div>
   <div id="splitter" title="끌어서 스트리트뷰와 지도 넓이 조절 (두 번 클릭하면 원래대로)"></div>
   <div id="side">
@@ -572,6 +578,7 @@ window.initApp = async function () {
     teleport = true; pano.setPosition(e.latLng);
   });
   initRoutes().then(() => setTimeout(syncInit, 1500));
+  poiOn = lsGet('svt_poi') !== '0'; $('bPanoPoi').classList.toggle('on', poiOn); $('bPanoPoi').onclick = () => setPoiOn(!poiOn);
   initMapControls();
   map.addListener('dragstart', () => { $('oFollow').checked = false; });
   $('oCover').onchange = () => coverage.setMap($('oCover').checked ? map : null);
@@ -770,6 +777,81 @@ async function initFloat() {
   fsend({ t: 'hello' });
 }
 
+// ---------- 📜 역사 명소 표시 (위키데이터·위키백과, 키 없이 무료) ----------
+// 스트리트뷰가 약 250m 움직일 때마다 반경 1km 안의 '문화유산 지정' 또는 성·성당·궁전·유적 같은 곳 중 위키백과 글이 있는 곳만 지도에 📜 로. 300m 안에 들어오면 화면 위에 이름표를 잠깐.
+const POI_TYPES = ['Q23413','Q16970','Q2977','Q4989906','Q16560','Q839954','Q57821','Q12518','Q5003624','Q44539','Q5393308','Q32815','Q34627','Q44613','Q109607','Q82117','Q35112127','Q210272','Q1081138','Q33506','Q575759','Q751876','Q1785071','Q15243209','Q19844914','Q24398318','Q2065736','Q811979','Q174782','Q1307276','Q12280','Q160742','Q1370598','Q15661340'];
+let poiOn = false, poiLast = null, poiBusy = false;   // 켜짐 여부는 앱이 뜬 뒤 읽음
+const poiAll = new Map(), poiMk = new Map(), poiShown = new Set();
+function poiQuery(lat, lng) {
+  return `SELECT DISTINCT ?item ?itemLabel ?loc ?dist ?koT ?enT ?heri WHERE {
+  SERVICE wikibase:around { ?item wdt:P625 ?loc . bd:serviceParam wikibase:center "Point(${lng.toFixed(5)} ${lat.toFixed(5)})"^^geo:wktLiteral . bd:serviceParam wikibase:radius "1" . bd:serviceParam wikibase:distance ?dist . }
+  BIND(EXISTS { ?item wdt:P1435 [] } AS ?heri)
+  FILTER(?heri || EXISTS { VALUES ?t { ${POI_TYPES.map(q => 'wd:' + q).join(' ')} } ?item wdt:P31 ?t })
+  OPTIONAL { ?ko schema:about ?item ; schema:isPartOf <https://ko.wikipedia.org/> ; schema:name ?koT }
+  OPTIONAL { ?en schema:about ?item ; schema:isPartOf <https://en.wikipedia.org/> ; schema:name ?enT }
+  FILTER(BOUND(?koT) || BOUND(?enT))
+  FILTER(BOUND(?koT) || NOT EXISTS { VALUES ?st { wd:Q179700 wd:Q860861 wd:Q11060274 } ?item wdt:P31 ?st })
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "ko,en". }
+} ORDER BY ?dist LIMIT 60`;
+}
+function setPoiOn(on) {
+  poiOn = on; lsSet('svt_poi', on ? '1' : '0'); $('bPanoPoi').classList.toggle('on', on);
+  poiMk.forEach(m => m.setMap(on ? map : null)); if (!on) { $('chipPoi').textContent = ''; $('poiCard').style.display = 'none'; }
+  toast(on ? '📜 역사 명소 표시 켬 (지도에 📜 · 가까이 가면 이름표)' : '📜 역사 명소 표시 끔');
+  if (on) { poiLast = null; poiCheck(); }
+}
+async function poiCheck() {
+  if (!poiOn || FLOAT || !pano || !pano.getPosition()) return;
+  const p = pano.getPosition(), lat = p.lat(), lng = p.lng();
+  poiNear(lat, lng);
+  if (poiBusy || (poiLast && dist(lat, lng, poiLast[0], poiLast[1]) < 250)) return;
+  poiBusy = true; poiLast = [lat, lng];
+  try {
+    const res = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(poiQuery(lat, lng)), { headers: { Accept: 'application/sparql-results+json' } });
+    if (!res.ok) throw new Error('wikidata ' + res.status);
+    const js = await res.json();
+    js.results.bindings.forEach(b => {
+      const id = b.item.value.split('/').pop(); if (poiAll.has(id)) return;
+      const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.loc.value); if (!m) return;
+      const o = { id, lat: +m[2], lng: +m[1], name: (b.koT && b.koT.value) || b.itemLabel.value, ko: b.koT && b.koT.value, en: b.enT && b.enT.value, heri: !!b.heri && b.heri.value === 'true' };
+      poiAll.set(id, o); poiAddMarker(o);
+    });
+    if (poiMk.size > 400) [...poiMk.keys()].slice(0, poiMk.size - 400).forEach(k => { poiMk.get(k).setMap(null); poiMk.delete(k); });
+    poiNear(lat, lng);
+  } catch (e) { console.warn('📜', e); poiLast = null; }
+  finally { poiBusy = false; }
+}
+function poiAddMarker(o) {
+  if (!map) return;
+  const mk = new google.maps.Marker({ map: poiOn ? map : null, position: { lat: o.lat, lng: o.lng }, zIndex: 40, title: o.name,
+    icon: { path: google.maps.SymbolPath.CIRCLE, scale: 10, fillColor: '#fff8e1', fillOpacity: .95, strokeColor: '#8d6e63', strokeWeight: 1.5 }, label: { text: '📜', fontSize: '12px' } });
+  mk.addListener('click', () => poiOpen(o));
+  poiMk.set(o.id, mk);
+}
+let poiChipT = 0, poiChipUntil = 0;
+function poiNear(lat, lng) {
+  if (Date.now() < poiChipUntil) return;   // 이름표가 떠 있는 동안은 바꾸지 않음
+  let best = null;
+  poiAll.forEach(o => { if (poiShown.has(o.id)) return; const d = dist(lat, lng, o.lat, o.lng); if (d <= 300 && (!best || d < best.d)) best = { o, d }; });
+  if (!best) return;
+  poiShown.add(best.o.id);
+  const c = $('chipPoi'); c.textContent = `📜 ${best.o.name} · ${Math.round(best.d / 10) * 10}m`; c.onclick = () => poiOpen(best.o);
+  poiChipUntil = Date.now() + 8000; clearTimeout(poiChipT); poiChipT = setTimeout(() => { c.textContent = ''; }, 8000);
+}
+async function poiOpen(o) {
+  const card = $('poiCard'); card.style.display = 'block';
+  const lang = o.ko ? 'ko' : 'en', title = o.ko || o.en, wurl = `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, '_'))}`;
+  card.innerHTML = `<button class="pcX" title="닫기">✖</button><b>📜 ${esc(o.name)}</b>${o.heri ? ' <small>🏛 문화유산</small>' : ''}<div class="pcBody">불러오는 중…</div>
+    <div class="pcBtns"><button class="pcGo">▶ 가 보기</button><a href="${wurl}" target="_blank" rel="noopener">📖 위키백과${lang === 'en' ? ' (영어)' : ''}</a></div>`;
+  card.querySelector('.pcX').onclick = () => { card.style.display = 'none'; };
+  card.querySelector('.pcGo').onclick = () => { teleport = true; pano.setPosition({ lat: o.lat, lng: o.lng }); card.style.display = 'none'; };
+  try {
+    const r = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
+    const j = await r.json();
+    const ex = (j.extract || '').split(/(?<=[.。!?])\s/).slice(0, 3).join(' ');
+    card.querySelector('.pcBody').innerHTML = `${j.thumbnail ? `<img src="${esc(j.thumbnail.source)}" alt="">` : ''}${esc(ex) || '요약이 없습니다.'}`;
+  } catch (e) { card.querySelector('.pcBody').textContent = '요약을 불러오지 못했습니다. 📖 위키백과를 눌러 보세요.'; }
+}
 // 📍 지금 위치 표시 (나라_도시 자동)
 let hereT = null;
 function updHere() {
@@ -779,6 +861,7 @@ function updHere() {
     const p = pano.getPosition(), loc = pano.getLocation && pano.getLocation();
     const cty = countryAt(p.lat(), p.lng()), city = cityFrom(loc && loc.description);
     c.textContent = '📍 ' + ([cty, city].filter(Boolean).join(' · ') || '바다 또는 나라 미정');
+    poiCheck();
   }, 400);
 }
 function onMove() {

@@ -1259,7 +1259,10 @@ $('countryIn').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key
 const gmapsPanoUrl = sh => sh.pano
   ? `https://www.google.com/maps/@?api=1&map_action=pano&pano=${encodeURIComponent(sh.pano)}&heading=${Math.round(sh.heading || 0)}&pitch=${Math.round(sh.pitch || 0)}`
   : `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${sh.lat.toFixed(6)},${sh.lng.toFixed(6)}&heading=${Math.round(sh.heading || 0)}`;
-const myViewerUrl = sh => `../${encodeURIComponent('나만의 스트리트뷰.html')}?lat=${sh.lat.toFixed(6)}&lng=${sh.lng.toFixed(6)}&h=${Math.round(sh.heading || 0)}&p=${Math.round(sh.pitch || 0)}` + (sh.pano ? `&pano=${encodeURIComponent(sh.pano)}` : '');
+const myViewerQ = sh => `?lat=${sh.lat.toFixed(6)}&lng=${sh.lng.toFixed(6)}&h=${Math.round(sh.heading || 0)}&p=${Math.round(sh.pitch || 0)}` + (sh.pano ? `&pano=${encodeURIComponent(sh.pano)}` : '');
+// up = 앨범이 앱 파일에서 몇 폴더 아래에 있나 (캡처화면 = 1, 캡처화면\레이어 = 2)
+const myViewerUrl = (sh, up = 2) => '../'.repeat(up) + encodeURIComponent('나만의 스트리트뷰.html') + myViewerQ(sh);
+const webViewerUrl = sh => 'https://bejoybai95-dotcom.github.io/streetview/' + myViewerQ(sh);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // 사진과 같은 이름의 html: 열면 사진이 크게 보이고, 사진을 누르면 구글 지도에서 그 장면이 열림
 async function writePhotoPage(dir, name, sh) {
@@ -1270,7 +1273,7 @@ async function writePhotoPage(dir, name, sh) {
 img{max-width:100%;max-height:86vh;display:block;margin:0 auto;cursor:pointer} p{margin:10px} a{color:#8ab4f8}</style></head><body>
 <a href="${esc(g)}" title="구글 지도에서 이 장면 열기"><img src="${esc(encodeURIComponent(sh.file))}" alt="${esc(sh.file)}"></a>
 <p>${sh.memo ? '📝 <b>' + esc(sh.memo) + '</b> · ' : ''}<b>${esc(sh.addr || '')}</b> 📍 ${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)} · ${esc(sh.when)}<br>
-사진을 누르면 구글 지도에서 이 장면이 열립니다 · <a href="${esc(g)}">구글 지도에서 열기 ↗</a> · <a href="${esc(myViewerUrl(sh))}">나만의 스트리트뷰에서 열기</a></p>
+사진을 누르면 구글 지도에서 이 장면이 열립니다 · <a href="${esc(g)}">구글 지도에서 열기 ↗</a> · <a href="${esc(myViewerUrl(sh, 2))}">나만의 스트리트뷰에서 열기</a> · <a href="${esc(webViewerUrl(sh))}">🌐 인터넷 앱에서 열기</a></p>
 </body></html>`;
   const fh = await dir.getFileHandle(name, { create: true });
   const w = await fh.createWritable(); await w.write(html); await w.close();
@@ -1290,7 +1293,7 @@ async function writeAlbum(dir, src0, isRoot, title) {
     <figcaption>${isRoot && sh.dir ? '🗂 ' + esc(sh.dir) + '<br>' : ''}${sh.memo ? '📝 <b>' + esc(sh.memo) + '</b><br>' : ''}<b>${esc(sh.addr || sh.when)}</b>${sh.addr ? ' · ' + esc(sh.when) : ''}<br>
       📍 ${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}<br>
       <a href="${esc(gmapsPanoUrl(sh))}" target="_blank">구글 지도에서 열기 ↗</a> ·
-      <a href="${esc(myViewerUrl(sh))}">나만의 스트리트뷰에서 열기</a></figcaption>
+      <a href="${esc(myViewerUrl(sh, isRoot ? 1 : 2))}">나만의 스트리트뷰에서 열기</a> · <a href="${esc(webViewerUrl(sh))}">🌐 인터넷 앱</a></figcaption>
   </figure>`).join('');
   const html = `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><title>캡처 앨범</title>
@@ -2445,8 +2448,19 @@ async function syncPhotosDown() {   // GitHub → PC 캡처 폴더 (맞추기 �
   if (n) await writeAlbums(root).catch(console.error);
   return n;
 }
+// 예전에 만든 앨범·사진 페이지의 '나만의 스트리트뷰에서 열기' 주소 고치기 (한 번)
+async function fixAlbumLinksOnce() {
+  if (FLOAT || !FS_OK || lsGet('svt_albumV') === '2') return;
+  const dir = await readyDir(); if (!dir) return;
+  try {
+    const root = await capRoot(dir);
+    for (const sh of shots) if (sh.page && sh.dir && isOwnShot(sh)) { try { await writePhotoPage(await root.getDirectoryHandle(sh.dir), sh.page, sh); } catch (e) {} }
+    await writeAlbums(root); lsSet('svt_albumV', '2');
+  } catch (e) { console.warn(e); }
+}
 function syncInit() {
   if (FLOAT) return;
+  fixAlbumLinksOnce();
   $('ghRepo').value = ghRepo() || 'bejoybai95-dotcom/streetview-data'; $('ghTok').value = ghTok() ? '••••••••' : '';
   $('ghAuto').checked = lsGet('svt_gh_auto') !== '0';
   $('ghAuto').onchange = () => lsSet('svt_gh_auto', $('ghAuto').checked ? '1' : '0');

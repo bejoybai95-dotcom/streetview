@@ -141,7 +141,7 @@
   #rList .layRow .lname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; font-weight: bold; }
   #rList .layRow.sys .lname { font-weight: normal; cursor: default; } #rList .layRow .lpad { flex: 0 0 13px !important; }
   #rList .layRow input[type=color] { width: 22px; height: 22px; padding: 0; border: 1px solid #c9d0db; border-radius: 4px; background: none; }
-  #rList .layRow select, #rList .crsRow select { width: 34px; padding: 2px; }
+  #rList .layRow select, #rList .crsRow select { width: 34px; padding: 2px; } #rList .layRow select.lw { width: 46px; font-size: 11px; }
   #rList .lsave { min-width: 44px; padding: 3px 4px; font-size: 12px; } #rList .lsave.ok { color: #667085; } #rList .lsave.dirty { color: #e8590c; border-color: #e8590c; font-weight: bold; } #rList .lsave.err { color: #c4302b; border-color: #c4302b; }
   #rList .crsRow { padding-left: 22px !important; } #rList .crsRow.cur { background: #fff8e6; }
   #rCty.on { border: 2px solid #1a73e8; background: #eef4ff; font-weight: 700; }
@@ -617,7 +617,7 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-20d';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-20e';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -670,7 +670,7 @@ function fstate() {
     fsend({ t: 'mstate', route: { pts: routeLine ? routePts() : [], drawing, closed: routeClosed },
       view: viewSegs.map(g => ({ name: g.name, pts: g.pts })),
       ge: GE.on ? { sel: GE.sel, shapes: GE.shapes.map(x => ({ pts: x.pts, closed: x.closed, del: !!x.del })) } : null,
-      layers: layers.filter(L => L.visible).map(L => ({ color: L.color, courses: routes.filter(r => r.layer === L.id && !(curRoute && r.id === curRoute.id) && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts, closed: !!r.closed })) })),
+      layers: layers.filter(L => L.visible).map(L => ({ color: L.color, w: LW(L), courses: routes.filter(r => r.layer === L.id && !(curRoute && r.id === curRoute.id) && r.pts && r.pts.length > 1).map(r => ({ id: r.id, name: r.name, pts: r.pts, closed: !!r.closed })) })),
       edDirty: routeLine ? editingDirty() : false, curId: curRoute ? curRoute.id : null });
   }, 60);
 }
@@ -766,7 +766,7 @@ async function initFloat() {
     });
     flay.forEach(l => l.setMap(null));
     flay = [].concat(...(st.layers || []).map(L => L.courses.map(c => {
-      const po = { map, path: LLs(c.pts), strokeColor: L.color, strokeOpacity: 0.75, strokeWeight: c.closed ? 3 : 4, zIndex: 14, clickable: true };
+      const po = { map, path: LLs(c.pts), strokeColor: L.color, strokeOpacity: 0.75, strokeWeight: (c.closed ? 3 : 4) * (L.w || 1), zIndex: (L.w || 1) > 1 ? 16 : 14, clickable: true };
       const pl = c.closed ? new google.maps.Polygon({ ...po, fillColor: L.color, fillOpacity: 0.1 }) : new google.maps.Polyline(po);
       pl.addListener('click', e => {
         if (st.route.drawing) fsend({ t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() });
@@ -1184,9 +1184,9 @@ function drawAllTrails() {
     if (curRoute && curRoute.id === 's' + seg) continue;
     if (ctyF() && !ptsInCty(m && m.pts ? m.pts : a, ctyF())) continue;   // 🌍 나라별 보기
     const path = (m && m.pts ? m.pts : a).map(p => ({ lat: p[0], lng: p[1] }));
-    const pl = new google.maps.Polyline({ map, path, strokeColor: L ? L.color : lineStyle.strokeColor, strokeOpacity: 0.85, strokeWeight: 3, clickable: true, zIndex: 10 });
+    const pl = new google.maps.Polyline({ map, path, strokeColor: L ? L.color : lineStyle.strokeColor, strokeOpacity: 0.85, strokeWeight: 3 * LW(L), clickable: true, zIndex: LW(L) > 1 ? 12 : 10 });
     pl.addListener('click', e => (FLOAT ? floatCourseClick && floatCourseClick('s' + seg, e) : courseClick('s' + seg, e)));
-    pl.__cid = 's' + seg; pl.__w = 3; pl.__o = 0.85;
+    pl.__cid = 's' + seg; pl.__w = 3 * LW(L); pl.__o = 0.85;
     segLines.set(seg, pl);
   }
 }
@@ -2785,13 +2785,15 @@ function updateRecChip(n) {
   c.title = n ? '저장 안 한 레이어가 있습니다 · 누르면 💾 전체 저장' : '지금 기록·그리기·캡처가 들어가는 레이어';
 }
 // 지도: 그린 코스(레이어 색, 굵게) — 기록 코스는 drawAllTrails 가 레이어 색으로 가늘게
+const LW_OPTS = [[0.6, '얇게'], [1, '보통'], [1.8, '굵게'], [2.8, '최대']];
+const LW = L => (L && +L.w) || 1;   // 레이어 선 굵기 배수
 function drawLayerLines() {
   layerLines.forEach(l => l.setMap(null)); layerLines = [];
   if (!map) return;
   routes.forEach(r => {
     const L = layerOf(r.layer); if (!L || !L.visible || (curRoute && r.id === curRoute.id) || !r.pts || r.pts.length < 2) return;
     if (ctyF() && !ptsInCty(r.pts, ctyF())) return;   // 🌍 나라별 보기
-    const po = { map, path: r.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: L.color, strokeOpacity: 0.8, strokeWeight: r.kind === 'rec' ? 3 : r.closed ? 3 : 5, zIndex: 14, clickable: true };
+    const po = { map, path: r.pts.map(p => ({ lat: p[0], lng: p[1] })), strokeColor: L.color, strokeOpacity: 0.8, strokeWeight: (r.kind === 'rec' ? 3 : r.closed ? 3 : 5) * LW(L), zIndex: LW(L) > 1 ? 16 : 14, clickable: true };
     const pl = r.closed ? new google.maps.Polygon({ ...po, fillColor: L.color, fillOpacity: 0.1 }) : new google.maps.Polyline(po);
     pl.addListener('click', e => courseClick(r.id, e));
     pl.__cid = r.id; pl.__w = po.strokeWeight; pl.__o = 0.8;
@@ -2854,6 +2856,9 @@ function renderRoutes() {
     v.onchange = async () => { L.visible = v.checked; await saveLayers(); drawLayerLines(); };
     const c = mk('input', { type: 'color', value: L.color, title: '색' });
     c.onchange = async () => { L.color = c.value; await saveLayers(); renderRoutes(); markLayer(L.id); };
+    const wsel = mk('select', { className: 'lw', title: '선 굵기 (이번에 진짜 갈 코스는 굵게)' });
+    wsel.innerHTML = LW_OPTS.map(([v, t]) => `<option value="${v}"${Math.abs(LW(L) - v) < 0.01 ? ' selected' : ''}>${t}</option>`).join('');
+    wsel.onchange = async () => { L.w = +wsel.value; if (L.w === 1) delete L.w; await saveLayers(); drawLayerLines(); markLayer(L.id); toast(`'${L.name}' 선 굵기: ${wsel.selectedOptions[0].textContent}`); };
     const nRec = mine.filter(r => r.kind === 'rec').length, nDraw = mine.length - nRec;
     const t = mk('span', { className: 'lname', textContent: `${L.locked ? '🔒 ' : ''}${L.name}`, title: '눌러서 지도에서 이 레이어 전체 보기 · 고치려면 지도에서 선을 누르세요' });
     t.onclick = () => { m.value = 'fit'; m.onchange(); };
@@ -2896,7 +2901,7 @@ function renderRoutes() {
         if (FS_OK && await readyDir() && confirm(`코스 폴더의 '${L.name}.gpx' 파일도 지울까요?\n(휴지통을 거치지 않고 바로 지워집니다. 취소하면 파일은 남습니다)`)) await removeLayerFile(L.name);
       }
     };
-    row.append(a, v, c, t, cnt, s, m); box.appendChild(row);
+    row.append(a, v, c, wsel, t, cnt, s, m); box.appendChild(row);
   });
   drawLayerLines(); renderLayerStatus();
 }

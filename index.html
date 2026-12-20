@@ -682,6 +682,8 @@ function floatMainInit() {   // 본 창: 지도 창의 요청 받기
     else if (m.t === 'geUndo') geUndo();
     else if (m.t === 'openCourse') openCourse(courseById(m.id), true);
     else if (m.t === 'goShot' && shots[m.i]) goShot(shots[m.i]);
+    else if (m.t === 'pinPlace') { placeNow = { id: m.id, ll: new google.maps.LatLng(m.lat, m.lng), memo: m.memo }; pinPlace(); }
+    else if (m.t === 'icons') setIconsOn(m.on, true);
     else if (m.t === 'bye') { if (!floatWin || floatWin.closed) dockMap(true); }
   };
   addEventListener('pagehide', () => { if (floatWin && !floatWin.closed) floatWin.close(); });
@@ -694,7 +696,7 @@ async function initFloat() {
   await loadLay(); buildSegPts();
   const last = pts[pts.length - 1];
   map = new google.maps.Map($('map'), { center: last ? { lat: last[0], lng: last[1] } : START, zoom: 17, mapTypeControl: true, streetViewControl: false,
-    fullscreenControl: true, clickableIcons: false, gestureHandling: 'greedy' });
+    fullscreenControl: true, clickableIcons: lsGet('svt_icons') !== '0', gestureHandling: 'greedy' });
   posMarker = new google.maps.Marker({ map, clickable: false, zIndex: 999,
     icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#f29900', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
   drawAllTrails();
@@ -772,9 +774,14 @@ async function initFloat() {
     if (!blue && !purple) { alert('지도에 지울 노선이 없습니다'); return; }
     if (confirm(`지도에 보이는 노선을 지울까요?\n${blue ? '· 파란 노선 (지금 편집 중)\n' : ''}${purple ? `· 보라색 노선 ${purple}개\n` : ''}\n💾 저장한 노선 목록과 GPX 파일은 지워지지 않습니다.`)) fsend({ t: 'clearMap' });
   });
-  box2.append(bD, bU, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
+  const bI = mkBtn('🏷', '지도 위 가게·명소 로고 누르기 켜기/끄기', () => { iconsOn = !iconsOn; lsSet('svt_icons', iconsOn ? '1' : '0'); map.setOptions({ clickableIcons: iconsOn }); bI.classList.toggle('on', iconsOn); if (!iconsOn) $('placeCard').style.display = 'none'; fsend({ t: 'icons', on: iconsOn }); });
+  iconsOn = lsGet('svt_icons') !== '0'; bI.classList.toggle('on', iconsOn);
+  box2.append(bD, bU, bI, bX); map.controls[google.maps.ControlPosition.LEFT_BOTTOM].push(box2);
   drawShots(); render();
-  map.addListener('click', e => fsend(st.route.drawing ? { t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() } : { t: 'go', lat: e.latLng.lat(), lng: e.latLng.lng() }));
+  map.addListener('click', e => {
+    if (e.placeId) { e.stop(); if (!st.route.drawing) { openPlaceCard(e); return; } }   // 🏷 로고: 이 창에서도 장소 카드
+    fsend(st.route.drawing ? { t: 'rAdd', lat: e.latLng.lat(), lng: e.latLng.lng() } : { t: 'go', lat: e.latLng.lat(), lng: e.latLng.lng() });
+  });
   map.addListener('dragstart', () => { $('fFollow').checked = false; });
   $('fFollow').onchange = () => { if ($('fFollow').checked && posMarker.getPosition()) map.panTo(posMarker.getPosition()); };
   FCH.onmessage = ({ data: m }) => {
@@ -900,7 +907,7 @@ function openPlaceCard(e) {
     <div class="pcBtns"><button class="pcGo">▶ 여기로 스트리트뷰</button><button class="pcGm">🗺 구글 지도에서 보기 (사진·리뷰)</button><button class="pcPin">📌 기록</button></div>
     <small class="pcHint">카드 안에 오류가 보이면 구글 클라우드에서 'Maps Embed API'를 켜 주세요 (무료)</small>`;
   c.querySelector('.pcX').onclick = () => { c.style.display = 'none'; };
-  c.querySelector('.pcGo').onclick = () => { teleport = true; pano.setPosition(placeNow.ll); if (isStack()) c.style.display = 'none'; };
+  c.querySelector('.pcGo').onclick = () => { if (FLOAT) fsend({ t: 'go', lat: placeNow.ll.lat(), lng: placeNow.ll.lng() }); else { teleport = true; pano.setPosition(placeNow.ll); } if (isStack()) c.style.display = 'none'; };
   c.querySelector('.pcGm').onclick = () => { const w = window.open(gmPlaceUrl(placeNow.ll, placeNow.id), 'svtGmPlace'); if (w) try { w.focus(); } catch (er) {} };   // 늘 같은 창 하나
   c.querySelector('.pcPin').onclick = () => pinPlace();
   c.style.display = 'flex';
@@ -908,8 +915,9 @@ function openPlaceCard(e) {
 async function pinPlace() {   // 📌 이 장소를 ◉ 레이어의 기록으로 (이름은 직접)
   if (!placeNow) return;
   $('placeCard').style.display = 'none';
+  if (FLOAT) { const v = prompt('이 장소 이름 (기록에 남길 메모)', ''); if (v === null) return; fsend({ t: 'pinPlace', id: placeNow.id, lat: placeNow.ll.lat(), lng: placeNow.ll.lng(), memo: cleanName(v) }); toast('📌 본 창의 ◉ 레이어에 기록했습니다'); return; }
   const lat = placeNow.ll.lat(), lng = placeNow.ll.lng();
-  const memo = await askMemo(); if (memo === null) return;
+  const memo = placeNow.memo != null ? placeNow.memo : await askMemo(); if (memo === null) return;
   const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const country = countryAt(lat, lng) || '', capL = layerOf(activeLayer) || layers[0];
   const rec = { lat, lng, when, addr: country, memo: memo || '장소', file: `${country ? country + ' ' : ''}[${lat.toFixed(6)}, ${lng.toFixed(6)}]${memo ? ` ＜${memo}＞` : ''}`, page: null, pano: null, heading: 0, pitch: 0, inFolder: false, place: placeNow.id, layer: capL.id, dir: capL.name };

@@ -607,7 +607,7 @@ window.initApp = async function () {
   });
   map.setStreetView(pano);   // 지도의 노란 사람 아이콘이 이 스트리트뷰를 움직임
   if (!FLOAT && google.maps.ControlPosition) pano.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push($('bPanoDrive'));   // ▶ 큰 버튼: 스트리트뷰 오른쪽 아래
-  if (q.get('pano')) { pano.setPano(q.get('pano')); pano.setPov(startPov); }
+  if (q.get('pano')) { pano.setPano(q.get('pano'), start); pano.setPov(startPov); }
   coverage = new google.maps.StreetViewCoverageLayer();
 
   posMarker = new google.maps.Marker({ map, clickable: false, zIndex: 999,
@@ -635,10 +635,11 @@ window.initApp = async function () {
   map.addListener('dragstart', () => { $('oFollow').checked = false; });
   $('oCover').onchange = () => coverage.setMap($('oCover').checked ? map : null);
   $('oFollow').onchange = () => { if ($('oFollow').checked && pano.getPosition()) map.panTo(pano.getPosition()); };
+  if (window.__appInitHook) window.__appInitHook();   // 카카오 앱이 덧붙이는 준비
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-22b';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
+const APP_VER = '2026-12-22c';   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(location.search).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
 const fsend = m => { try { if (FCH) FCH.postMessage(m); } catch (e) {} };
@@ -1408,7 +1409,7 @@ function addShotMarker(sh) {
     box.style.cssText = 'font:13px/1.5 sans-serif;max-width:240px';
     box.innerHTML = `<b>📷 ${esc(sh.memo || sh.when)}</b>${sh.memo ? ' · ' + esc(sh.when) : ''}<br>${sh.addr ? sh.addr + '<br>' : ''}<small>${sh.lat.toFixed(6)}, ${sh.lng.toFixed(6)}</small><br><small>${sh.phone ? '📱 폰에서 기록 (사진은 폰 갤러리)' : esc(sh.file)}</small><br>`;
     const go = document.createElement('a'); go.href = '#'; go.textContent = '이 장면으로 이동';
-    go.onclick = ev => { ev.preventDefault(); infoWin.close(); teleport = true; if (sh.pano) pano.setPano(sh.pano); else pano.setPosition({ lat: sh.lat, lng: sh.lng });
+    go.onclick = ev => { ev.preventDefault(); infoWin.close(); teleport = true; if (sh.pano) pano.setPano(sh.pano, { lat: sh.lat, lng: sh.lng }); else pano.setPosition({ lat: sh.lat, lng: sh.lng });
       pano.setPov({ heading: sh.heading || 0, pitch: sh.pitch || 0 }); };
     box.appendChild(go);
     infoWin.setContent(box); infoWin.open({ map, anchor: m });
@@ -1485,8 +1486,9 @@ async function capture() {
   if (capL && capL.locked) { toast(`🔒 '${capL.name}' 레이어는 잠겨 있어 캡처를 넣을 수 없습니다`); return; }
   const wasDriving = !!driveTimer; if (wasDriving) stopDrive();
   const pos = pano.getPosition(), pov = pano.getPov(), lat = pos.lat(), lng = pos.lng();
+  if (pano.refreshLocation) await pano.refreshLocation();   // 카카오: 주소를 그 자리에서 다시 확인
   const loc = pano.getLocation && pano.getLocation();
-  const addr = (loc && loc.description) || '';
+  const addr = (loc && (loc.full || loc.description)) || '';
   const country = countryAt(lat, lng) || '';
   const placeTxt = [country, cleanName(addr).slice(0, 80)].filter(Boolean).join(', ');
   const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -1529,7 +1531,7 @@ async function capture() {
     if (!dir) throw new Error('nofs');
     const root = await capRoot(dir);
     await migrateShotFolders(dir);   // 처음 한 번: 예전 사진을 레이어 폴더로
-    var capCty = fsSafe(ctyOf(lat, lng));
+    var capCty = capGroupNow(lat, lng);
     const sub = await root.getDirectoryHandle(capCty, { create: true });   // 캡처화면\나라 (있으면 그 폴더)
     for (let n = 2; n < 100; n++) {
       try { await sub.getFileHandle(file); stem = `${baseName} (${n})`; file = stem + '.png'; } catch (e) { break; }   // 없으면 그 이름 사용
@@ -1544,11 +1546,11 @@ async function capture() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   }
-  const rec = { lat, lng, when, addr: placeTxt, memo, file, page: pendingPage ? pendingPage.name : null, pano: pano.getPano(), heading: pov.heading, pitch: pov.pitch, inFolder: !!albumDir, layer: capL.id, dir: albumDir ? capCty : null };
+  const rec = { lat, lng, when, addr: placeTxt, memo, file, page: pendingPage ? pendingPage.name : null, pano: pano.getPano(), heading: pov.heading, pitch: pov.pitch, inFolder: !!albumDir, layer: capL.id, dir: albumDir ? capCty : null, grp: capGroupNow(lat, lng) };
   shots.push(rec); DB.setSetting('shots', shots).catch(console.error); addShotMarker(rec); markLayer(capL.id);
   if (pendingPage) await writePhotoPage(pendingPage.sub, pendingPage.name, rec).catch(console.error);
   if (albumDir) await writeAlbums(albumDir).catch(console.error);
-  toast(`📷 캡처 저장: ${savedIn} 폴더 · ${file}` + (albumDir ? ` (${albumName(ctyOf(lat, lng), capL.name)} 갱신)` : ''));
+  toast(`📷 캡처 저장: ${savedIn} 폴더 · ${file}` + (albumDir ? ` (${albumName(capGroupOf(rec), capL.name)} 갱신)` : ''));
   if (wasDriving) startDrive();
 }
 $('bShot').onclick = capture;
@@ -1560,14 +1562,15 @@ async function markSpot() {
   if ($('memoBox').style.display === 'flex') return;
   const wasDriving = !!driveTimer; if (wasDriving) stopDrive();
   const pos = pano.getPosition(), pov = pano.getPov(), lat = pos.lat(), lng = pos.lng();
+  if (pano.refreshLocation) await pano.refreshLocation();
   const loc = pano.getLocation && pano.getLocation();
   const country = countryAt(lat, lng) || '';
-  const placeTxt = [country, cleanName((loc && loc.description) || '').slice(0, 80)].filter(Boolean).join(', ');
+  const placeTxt = [country, cleanName((loc && (loc.full || loc.description)) || '').slice(0, 80)].filter(Boolean).join(', ');
   const d = new Date(), when = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const memo = await askMemo();
   const file = (placeTxt ? placeTxt + ' ' : '') + `[${lat.toFixed(6)}, ${lng.toFixed(6)}]` + (memo ? ` ＜${memo}＞` : '');
   const capL = layerOf(activeLayer) || layers[0];
-  const rec = { lat, lng, when, addr: placeTxt, memo, file, page: null, pano: pano.getPano(), heading: pov.heading, pitch: pov.pitch, inFolder: false, phone: true, layer: capL.id, dir: fsSafe(ctyOf(lat, lng)) };
+  const rec = { lat, lng, when, addr: placeTxt, memo, file, page: null, pano: pano.getPano(), heading: pov.heading, pitch: pov.pitch, inFolder: false, phone: true, layer: capL.id, dir: capGroupNow(lat, lng), grp: capGroupNow(lat, lng) };
   shots.push(rec); DB.setSetting('shots', shots).catch(console.error); addShotMarker(rec); markLayer(capL.id); psAskShot = rec;
   enterPhoneShot(`📍 ${lat.toFixed(6)}, ${lng.toFixed(6)}${memo ? '   📝 ' + memo : ''}`,
     `${placeTxt ? placeTxt + '  ·  ' : ''}${when}  ·  바라본 방향 ${Math.round(((pov.heading % 360) + 360) % 360)}°`, 'Imagery © Google', wasDriving);
@@ -1626,13 +1629,16 @@ img{max-width:100%;max-height:86vh;display:block;margin:0 auto;cursor:pointer} p
 // 앨범: 캡처화면\나라_앨범(레이어).html  예) 크로아티아_앨범(온라인 여행 길).html  · 사진은 캡처화면\나라\ 안
 const fsSafe = t => String(t || '나라 미정').replace(/[\\/:*?"<>|]/g, '_').replace(/[. ]+$/, '').trim() || '나라 미정';
 const albumName = (cty, lname) => `${fsSafe(cty)}_앨범(${fsSafe(lname)}).html`;
+// 캡처를 나누는 폴더 이름: 구글 앱 = 나라 (카카오 앱은 시·도로 바꿔 씀)
+function capGroupNow(lat, lng) { return fsSafe(ctyOf(lat, lng)); }
+const capGroupOf = sh => fsSafe(sh.grp || ctyOf(sh.lat, sh.lng));
 async function writeAlbums(root) {
   const groups = new Map();
   shots.forEach(sh => {
     if (isVid(sh)) return;
     const L = shotLayer(sh) || layers[0]; if (!L) return;
-    const k = albumName(ctyOf(sh.lat, sh.lng), L.name);
-    if (!groups.has(k)) groups.set(k, { cty: fsSafe(ctyOf(sh.lat, sh.lng)), lname: L.name, list: [] });
+    const k = albumName(capGroupOf(sh), L.name);
+    if (!groups.has(k)) groups.set(k, { cty: capGroupOf(sh), lname: L.name, list: [] });
     groups.get(k).list.push(sh);
   });
   let made = []; try { made = JSON.parse(lsGet('svt_albums') || '[]'); } catch (e) {}
@@ -2990,7 +2996,7 @@ async function syncPhotosDown() {   // GitHub → PC 캡처 폴더 (맞추기 �
     try {
       const res = await fetch(`https://api.github.com/repos/${ghRepo()}/contents/${sh.photo}`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + ghTok(), 'X-GitHub-Api-Version': '2022-11-28', Accept: 'application/vnd.github.raw+json' } });
       if (!res.ok) continue;   // 아직 안 올라왔으면 다음에
-      const blob = await res.blob(), dn = fsSafe(ctyOf(sh.lat, sh.lng));
+      const blob = await res.blob(), dn = capGroupOf(sh);
       const sub = await root.getDirectoryHandle(dn, { create: true });
       let fn = `${sh.file}.jpg`; for (let k = 2; k < 100; k++) { try { await sub.getFileHandle(fn); fn = `${sh.file} (${k}).jpg`; } catch (e) { break; } }
       const w = await (await sub.getFileHandle(fn, { create: true })).createWritable(); await w.write(blob); await w.close();
@@ -3563,14 +3569,14 @@ async function tidyShotsByCountry() {
   if (!FS_OK) { alert('PC 크롬에서 폴더를 연결해야 할 수 있습니다'); return; }
   const dir = await readyDir() || await askConnect(); if (!dir) return;
   const root = await capRoot(dir);
-  const todo = shots.filter(sh => !isVid(sh) && isOwnShot(sh) && !sh.phone && sh.inFolder !== false && (sh.dir || '') !== fsSafe(ctyOf(sh.lat, sh.lng)));
+  const todo = shots.filter(sh => !isVid(sh) && isOwnShot(sh) && !sh.phone && sh.inFolder !== false && (sh.dir || '') !== capGroupOf(sh));
   const olds = new Set(shots.map(sh => sh.dir).filter(Boolean));
   if (!confirm(`예전 캡처 ${todo.length}장을 '${CAP_DIR}' 안 나라별 폴더로 옮기고,\n예전 '캡처 앨범.html'(캡처화면 안과 레이어 폴더 안)을 지울까요?\n\n새 앨범은 '나라_앨범(레이어).html'로 캡처화면 폴더에 만들어집니다.`)) return;
   let n = 0, fail = 0;
-  for (const sh of todo) { if (await moveShotFiles(sh, root, fsSafe(ctyOf(sh.lat, sh.lng)))) n++; else fail++; }
+  for (const sh of todo) { if (await moveShotFiles(sh, root, capGroupOf(sh))) n++; else fail++; }
   const got = photoGotMap(); let gch = 0;
   for (const [k, g] of Object.entries(got)) {
-    const sh = shots.find(x => x.photo === k); if (!sh) continue; const to = fsSafe(ctyOf(sh.lat, sh.lng)); if (g.dir === to) continue;
+    const sh = shots.find(x => x.photo === k); if (!sh) continue; const to = capGroupOf(sh); if (g.dir === to) continue;
     try { const from = await root.getDirectoryHandle(g.dir), dst = await root.getDirectoryHandle(to, { create: true }); const fl = await (await from.getFileHandle(g.fn)).getFile(); const w = await (await dst.getFileHandle(g.fn, { create: true })).createWritable(); await w.write(fl); await w.close(); await from.removeEntry(g.fn); g.dir = to; gch++; } catch (e) {}
   }
   if (gch) lsSet('svt_photoGot', JSON.stringify(got));
@@ -3587,7 +3593,7 @@ async function migrateShotFolders(dir) {
   if (!todo.length) { await DB.setSetting('shots', shots).catch(() => {}); return 0; }
   if (!dir) dir = FS_OK ? await readyDir() : null; if (!dir) return -1;
   const root = await capRoot(dir); let n = 0;
-  for (const sh of todo) if (await moveShotFiles(sh, root, fsSafe(ctyOf(sh.lat, sh.lng)))) n++; else sh.dir = '';
+  for (const sh of todo) if (await moveShotFiles(sh, root, capGroupOf(sh))) n++; else sh.dir = '';
   await DB.setSetting('shots', shots).catch(() => {});
   await writeAlbums(root).catch(console.error);
   if (n) toast(`📦 예전 캡처 사진 ${n}장을 '${CAP_DIR}' 안 나라별 폴더로 옮겼습니다`);
@@ -4245,7 +4251,7 @@ $('bKml').onclick = () => {
 // ---------- 📋 캡처·기록 목록: 찾기 · 그 장면으로 · 메모 고치기 · 지우기 ----------
 function goShot(sh) {
   if (infoWin) infoWin.close(); teleport = true;
-  if (sh.pano) pano.setPano(sh.pano); else pano.setPosition({ lat: sh.lat, lng: sh.lng });
+  if (sh.pano) pano.setPano(sh.pano, { lat: sh.lat, lng: sh.lng }); else pano.setPosition({ lat: sh.lat, lng: sh.lng });
   pano.setPov({ heading: sh.heading || 0, pitch: sh.pitch || 0 }); map.panTo({ lat: sh.lat, lng: sh.lng });
 }
 // 🌍 나라별 보기: 지도에 그 나라 안의 선·📷만 (보기만 바뀜)

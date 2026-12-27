@@ -479,7 +479,7 @@
           </div>
           <div id="gsBox" class="syncLike">
             <b>📊 구글 표로 영상 포인트 관리</b> <small id="gsState" style="color:#667085"></small>
-            <div class="keys">영상 점(이름·설명·좌표·레이어·영상 주소)을 구글 표와 양쪽으로 맞춥니다. 엑셀이 필요하면 📥로 받고, 엑셀에서 고친 것은 📤로 다시 넣습니다.</div>
+            <div class="keys">영상 점·🎵 음악 점(이름·작곡가·설명·좌표·레이어·영상 주소)을 구글 표와 양쪽으로 맞춥니다. 엑셀이 필요하면 📥로 받고, 엑셀에서 고친 것은 📤로 다시 넣습니다.</div>
             <label for="gsUrl">연결 주소 (Apps Script 웹 앱 URL)</label><input id="gsUrl" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" spellcheck="false">
             <label for="gsKey">연결 열쇠 (이 기기 브라우저에만 보관)</label><input id="gsKey" type="password" placeholder="표 메뉴 🗺 지도 연동 → 연결 열쇠 보기" autocomplete="off" spellcheck="false">
             <div class="row"><button id="gsConnect">🔗 연결</button><button id="gsNow">📊 지금 맞추기</button><button id="gsOpen">표 열기</button></div>
@@ -808,8 +808,8 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-27a';
-const APP_BUILD = '261227_0950';   // 화면 표시용: 고친 날짜(년월일)_시각(시분, 한국 시간) — 고칠 때마다 바꿈
+const APP_VER = '2026-12-27b';
+const APP_BUILD = '261227_1000';   // 화면 표시용: 고친 날짜(년월일)_시각(시분, 한국 시간) — 고칠 때마다 바꿈
 const VER_TXT = () => APP_BUILD;   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(BOOT_Q).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
@@ -4879,11 +4879,11 @@ async function gsExportXlsx() {
   const tf = tagF();
   if (gsOn() && url && !tf) { await gsSync('auto'); const id = (/\/d\/([^/]+)/.exec(url) || [])[1]; if (id) { window.open(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, '_blank'); toast('📥 구글 표를 엑셀(.xlsx)로 내려받습니다'); return; } }
   const X = await loadXlsxLib(), vids = shots.filter(isVid).filter(sh => !tf || tagsOf(sh).includes(tf));
-  const P = [['ID', '레이어', '순서', '이름', '설명', '위도', '경도', '국가', '도시', '태그', '만든날', '고친날', '상태']], V = [['포인트ID', '영상 주소', '제목', '채널', '시작 시각', '라이선스', '별표']], LL = [['레이어', '설명', '색', '고친날']];
-  vids.forEach(sh => { const o = gsOut(sh), id = o.id || o.tmp; P.push([id, o.layer, o.ord, o.name, o.note, o.lat, o.lng, o.country, o.city, o.tags, o.created, o.mt ? new Date(o.mt) : '', '사용']); o.videos.forEach(v => V.push([id, v.url, v.title, v.ch, mmss(v.start), v.lic, v.star ? '★' : ''])); });
+  const P = [['ID', '레이어', '순서', '이름', '설명', '위도', '경도', '국가', '도시', '태그', '만든날', '고친날', '상태', '작곡가']], V = [['포인트ID', '영상 주소', '제목', '채널', '시작 시각', '라이선스', '별표']], LL = [['레이어', '설명', '색', '고친날']];
+  vids.forEach(sh => { const o = gsOut(sh), id = o.id || o.tmp; P.push([id, o.layer, o.ord, o.name, o.note, o.lat, o.lng, o.country, o.city, tagsOf(sh).filter(t => !t.startsWith(COMP_TAG)).join(', '), o.created, o.mt ? new Date(o.mt) : '', '사용', compStr(sh)]); o.videos.forEach(v => V.push([id, v.url, v.title, v.ch, mmss(v.start), v.lic, v.star ? '★' : ''])); });
   const used = new Set(vids.map(sh => sh.layer || 'LT')); layers.filter(L => used.has(L.id)).forEach(L => LL.push([L.name, L.note || '', L.color || '', L.gmt ? new Date(L.gmt) : '']));
   const wb = X.utils.book_new();
-  [['포인트', P, [9, 18, 6, 18, 40, 11, 11, 10, 10, 14, 19, 19, 7]], ['영상', V, [10, 45, 40, 20, 10, 10, 6]], ['레이어', LL, [22, 50, 10, 19]]].forEach(([n, a, w]) => { const ws = X.utils.aoa_to_sheet(a, { cellDates: true, dateNF: 'yyyy-mm-dd hh:mm:ss' }); ws['!cols'] = w.map(x => ({ wch: x })); X.utils.book_append_sheet(wb, ws, n); });
+  [['포인트', P, [9, 18, 6, 18, 40, 11, 11, 10, 10, 14, 19, 19, 7, 16]], ['영상', V, [10, 45, 40, 20, 10, 10, 6]], ['레이어', LL, [22, 50, 10, 19]]].forEach(([n, a, w]) => { const ws = X.utils.aoa_to_sheet(a, { cellDates: true, dateNF: 'yyyy-mm-dd hh:mm:ss' }); ws['!cols'] = w.map(x => ({ wch: x })); X.utils.book_append_sheet(wb, ws, n); });
   X.writeFile(wb, `영상 포인트 DB${tf ? '_' + cleanName(tf) : ''}_${today()}.xlsx`);
   toast(`📥 영상 포인트 ${vids.length}개를 엑셀로 저장했습니다${tf ? ` (🏷 #${tf} 만)` : gsOn() ? '' : ' (구글 표 연결 전이라 이 기기 기록으로 만들었습니다)'}`);
 }
@@ -4903,7 +4903,7 @@ async function gsImportXlsx(file) {
   P.forEach(r => {
     const id = S(r['ID']), lat = +r['위도'], lng = +r['경도']; if (!isFinite(lat) || !isFinite(lng) || (!lat && !lng)) return;
     const real = /^P\d+$/.test(id);
-    pts.push({ id: real ? id : '', tmp: real ? '' : (id || 'x' + pts.length), layer: S(r['레이어']), ord: r['순서'] === '' ? '' : +r['순서'], name: S(r['이름']), note: S(r['설명']), lat, lng, country: S(r['국가']), city: S(r['도시']), tags: S(r['태그']), created: S(r['만든날']), mt: tms(r['고친날']) || now, status: S(r['상태']) === '삭제' ? '삭제' : '사용', videos: vids[id] || [] });
+    pts.push({ id: real ? id : '', tmp: real ? '' : (id || 'x' + pts.length), layer: S(r['레이어']), ord: r['순서'] === '' ? '' : +r['순서'], name: S(r['이름']), note: S(r['설명']), lat, lng, country: S(r['국가']), city: S(r['도시']), tags: (t => { setComps(t, [compStr(t), S(r['작곡가'])].filter(Boolean).join(', ')); return t.tags || ''; })({ tags: S(r['태그']) }), created: S(r['만든날']), mt: tms(r['고친날']) || now, status: S(r['상태']) === '삭제' ? '삭제' : '사용', videos: vids[id] || [] });
   });
   const LS = rowsOf('레이어').map(r => ({ name: S(r['레이어']), note: S(r['설명']), color: S(r['색']), mt: tms(r['고친날']) })).filter(x => x.name);
   if (!confirm(`📤 '${file.name}'에서 영상 포인트 ${pts.length}개를 가져올까요?\n같은 ID는 「고친날」이 더 늦은 쪽으로 맞춥니다.${gsOn() ? '\n구글 표에도 함께 반영합니다.' : ''}`)) return;

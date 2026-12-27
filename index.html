@@ -276,7 +276,6 @@
               background: none; border: 0; box-shadow: none;
               text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff, 1px 1px 0 #fff, -1px -1px 0 #fff, 1px -1px 0 #fff, -1px 1px 0 #fff; }   /* 바탕 없이 글씨에 흰 후광 (지형이 덜 가려짐) */
   .shotMemo.mus { max-width: 240px; }   /* 🎵 곡 이름 · 작곡가까지 보이게 */
-  .mapBtn.musRow { display: none; } body.stack .mapBtn.musRow { display: block; } body.stack .mapBtn.musCol { display: none; }   /* 🎵 휴대폰은 세로 줄이 지도 밖으로 잘려서 아래 가로 줄에 */
   .shotMemo:hover { color: #1a73e8; }
   body.lblBox .shotMemo { background: rgba(255,255,255,.95); border: 1px solid #1a73e8; box-shadow: 0 1px 4px rgba(0,0,0,.3); text-shadow: none; }   /* ⬜ 흰 바탕 이름표 */
   body.stack #toast { left: 50%; max-width: calc(100% - 24px); bottom: auto; top: calc(var(--top) - 64px); }
@@ -6084,11 +6083,11 @@ function initMapControls() {
   const bC = mkBtn('🔵', '스트리트뷰가 있는 길(파란 선) 보기 켜기/끄기', () => { $('oCover').checked = !$('oCover').checked; $('oCover').onchange(); syncC(); });
   const syncC = () => bC.classList.toggle('on', $('oCover').checked); $('oCover').addEventListener('change', syncC); setTimeout(syncC, 0);
   const bP = mkBtn('🎬', '🎬 영상 점 찍기: 누른 뒤 지도에서 원하는 곳을 누르면 이름·설명·유튜브 주소를 넣는 창이 뜹니다', () => setPinMode(pinMode !== true)); pinBtns.push(bP);
-  const bMu = mkBtn('🎵', '🎵 음악 점 찍기: 누른 뒤 지도에서 원하는 곳을 누르면 곡 이름·작곡가·이야기·유튜브 주소를 넣는 창이 뜹니다 (「음악여행」 레이어에 저장)', () => setPinMode(pinMode === 'music' ? false : 'music')); musBtns.push(bMu); bMu.classList.add('musCol');
+  const bMu = mkBtn('🎵', '🎵 음악 점 찍기: 누른 뒤 지도에서 원하는 곳을 누르면 곡 이름·작곡가·이야기·유튜브 주소를 넣는 창이 뜹니다 (「음악여행」 레이어에 저장)', () => setPinMode(pinMode === 'music' ? false : 'music')); musBtns.push(bMu);   // 세로 줄은 지도 밖으로 잘릴 수 있어 아래 가로 줄에 둠
   const bR = mkBtn('📏', '📏 거리 재기: 지도를 눌러 점을 이으면 거리가 나옵니다 (오른쪽 클릭 = 마지막 점 빼기 · Esc = 끝)', () => setRuler(!rulerOn)); rulerBtns.push(bR);
   const bNt = mkBtn('📝', '📝 지도에 설명도 보이기 / 끄기 (이름표 아래에 설명 앞부분)', () => setMapNote(!mapNoteOn())); noteBtns.push(bNt); bNt.classList.toggle('on', mapNoteOn());
   const bLb = mkBtn('⬜', '⬜ 이름표 흰 바탕 켜기 / 끄기 (끄면 글씨에 흰 후광만)', () => setLblBox(!lblBoxOn())); boxBtns.push(bLb); applyLblBox();
-  box.append(bMe, bSv, bGo, bFl, bI, bC, bP, bMu, bR, bNt, bLb);
+  box.append(bMe, bSv, bGo, bFl, bI, bC, bP, bR, bNt, bLb);
   const box2 = document.createElement('div'); box2.className = 'mapCtl row';
   const bD = mkBtn('✏️', '그리기: ◉ 레이어에 점을 이어 그리기 · 다시 누르면 끝·저장', () => toggleDraw());
   const bE = mkBtn('🔧', '고치기: ◉ 레이어의 선을 모두 고치기 (점을 끌어 옮기기)', () => (layerEd ? leFinish(true) : layerEdStart(activeLayer)));
@@ -6096,8 +6095,7 @@ function initMapControls() {
   const bX = mkBtn('🗑', '지도에 보이는 노선 지우기 (저장한 노선·GPX 파일은 그대로)', clearMapRoutes);
   const bN = mkBtn('✂', '새로 시작: 지금 그린 선은 저장하고, 앞 점과 잇지 않은 새 선을 그리기', () => drawNewPiece());
   const bB = mkBtn('⬚', '범위 선택 켜기/끄기: 선을 누르면 하나씩 더 고르기, 끌면 네모 안의 선(🔧 고치는 중엔 점) 고르기 · PC는 Shift + 클릭/끌기', () => setBoxMode(!boxMode));
-  const bMu2 = mkBtn('🎵', bMu.title, () => bMu.click()); bMu2.classList.add('musRow'); musBtns.push(bMu2);
-  box2.append(bMu2, bD, bE, bN, bU, bB, bX);
+  box2.append(bMu, bD, bE, bN, bU, bB, bX);
   mapCtl = { bMe, bSv, bGo, bD, bU, bB, bN, bI, bE };
   const ban = document.createElement('div'); ban.id = 'drawBanner'; map.controls[google.maps.ControlPosition.TOP_CENTER].push(ban); banEl = ban; setIconsOn(lsGet('svt_icons') !== '0', true); bN.style.display = 'none';
   map.controls[google.maps.ControlPosition.RIGHT_TOP].push(box);

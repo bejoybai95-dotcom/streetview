@@ -685,6 +685,12 @@ function yellowPtr() {
     if (sm) C.prototype.setMap = function (m) { if (hov === this && !m) off(); return sm.call(this, m); };
   });
 }
+// 🔵 파란 선 켜기/끄기: 이미 켜진 지도에 setMap 을 또 하면 구글이 선을 한 겹 더 깔고, 끌 때는 한 겹만 치워서 남음 → 바뀔 때만 부르고, 끌 때는 남은 겹도 치움
+function setCover(on) {
+  const m = on ? map : null;
+  if ((coverage.getMap() || null) !== m) coverage.setMap(m);
+  if (!on && !window.kakao && map.overlayMapTypes && map.overlayMapTypes.getLength()) map.overlayMapTypes.clear();   // 이 앱은 overlayMapTypes 를 따로 쓰지 않음
+}
 window.initApp = async function () {
   yellowPtr();
   if (FLOAT) return initFloat();
@@ -770,7 +776,7 @@ window.initApp = async function () {
   setTimeout(() => { try { meRecResume(); } catch (e) { console.error(e); } }, 800);   // 🔴 하던 다닌 길 기록 이어서
   map.addListener('dragstart', holdFollow); map.addListener('drag', holdFollow);   // 끄는 동안만 잠깐 멈춤 (따라가기 체크는 그대로)
   map.addListener('dragstart', () => meFollowOff());   // 📍 지도를 손으로 끌면 내 위치 따라가기만 멈춤 (📍 다시 누르면 다시)
-  $('oCover').onchange = () => coverage.setMap($('oCover').checked ? map : null);
+  $('oCover').onchange = () => setCover($('oCover').checked);
   $('oFollow').onchange = () => { if ($('oFollow').checked && pano.getPosition()) map.panTo(pano.getPosition()); };
   if (window.__appInitHook) window.__appInitHook();   // 카카오 앱이 덧붙이는 준비
   try { paintQuota(true); } catch (e) {}
@@ -808,8 +814,8 @@ window.initApp = async function () {
 };
 
 // ---------- 🪟 지도 따로 띄우기 (듀얼 모니터): 지도를 새 창으로 → 다른 모니터로 끌어 놓기. 두 창은 서로 위치를 주고받음 ----------
-const APP_VER = '2026-12-27b';
-const APP_BUILD = '261227_1000';   // 화면 표시용: 고친 날짜(년월일)_시각(시분, 한국 시간) — 고칠 때마다 바꿈
+const APP_VER = '2026-12-27c';
+const APP_BUILD = '261227_1050';   // 화면 표시용: 고친 날짜(년월일)_시각(시분, 한국 시간) — 고칠 때마다 바꿈
 const VER_TXT = () => APP_BUILD;   // 고칠 때마다 바꿈: 지도 창이 늘 본 창과 같은 판으로 열리게
 const FLOAT = new URLSearchParams(BOOT_Q).get('float') === 'map';
 const FCH = 'BroadcastChannel' in window ? new BroadcastChannel('svt-float') : null;
@@ -941,7 +947,7 @@ async function initFloat() {
     icon: { path: google.maps.SymbolPath.FORWARD_CLOSED_ARROW, scale: 6, fillColor: '#f29900', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2, rotation: 0 } });
   drawAllTrails();
   coverage = new google.maps.StreetViewCoverageLayer();
-  $('fCover').onchange = () => { const on = $('fCover').checked; coverage.setMap(on ? map : null); lsSet('svt_fcover', on ? '1' : '0'); if (window.__fbC) __fbC.classList.toggle('on', on); };
+  $('fCover').onchange = () => { const on = $('fCover').checked; setCover(on); lsSet('svt_fcover', on ? '1' : '0'); if (window.__fbC) __fbC.classList.toggle('on', on); };
   if (lsGet('svt_fcover') === '1') { $('fCover').checked = true; $('fCover').onchange(); }
   let fm = [], rl = null;
   const drawShots = async () => {
@@ -6324,7 +6330,7 @@ function goTo(lat, lng, label) {
   new google.maps.StreetViewService().getPanorama({ location: ll, radius: 1000, preference: google.maps.StreetViewPreference.NEAREST, sources: [google.maps.StreetViewSource.OUTDOOR] })
     .then(({ data }) => { teleport = true; pano.setPano(data.location.pano); $('oFollow').checked = true; toast(`🔍 ${label || '검색한 곳'} 근처 스트리트뷰로 이동했습니다`); })
     .catch(() => toast(`${label || '그곳'} 근처 1km 안에 스트리트뷰가 없습니다. 지도에서 파란 선(스트리트뷰 있는 길)을 클릭해 보세요.`));
-  $('oCover').checked = true; coverage.setMap(map); $('oCover').dispatchEvent(new Event('change'));
+  $('oCover').checked = true; $('oCover').dispatchEvent(new Event('change'));
 }
 // 도·분·초 좌표 읽기: 31°42′15.5″N, 35°12′27.3″E · N 31°42′15.67″, E 35°12′27″ · 31 42 15.5 N 35 12 27.3 E · 31°42.258'N 35°12.455'E · 북위/동경 · S/W는 음수
 function parseDMS(q) {
